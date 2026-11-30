@@ -6,6 +6,8 @@
     <ClCompile Include="$(MSBuildThisFileDirectory)core\job_system.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)core\job_system.ixx" />
     <ClCompile Include="$(MSBuildThisFileDirectory)assets\mesh_resource.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)assets\image_resource.ixx" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)assets\image_resource.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)renderer\mesh_renderer.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)renderer\renderer.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)renderer\ui_renderer.cpp" />
@@ -23,6 +25,12 @@
   </ItemGroup>
   <Target Name="CopyMeshShaders" AfterTargets="Build">
     <Copy SourceFiles="@(MeshShaders)" DestinationFolder="$(OutDir)contents\shaders" SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+  <Target Name="CopySkyCloudTexture" AfterTargets="Build">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)..\contents\textures\sky\clouds.png"
+      DestinationFolder="$(OutDir)contents\textures\sky" SkipUnchangedFiles="true">
       <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
     </Copy>
   </Target>

@@ -33,6 +33,8 @@
     <ClCompile Include="framework\transform.ixx"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="assets\mesh_resource.ixx"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="assets\mesh_resource.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="assets\image_resource.ixx"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="assets\image_resource.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="renderer\mesh_renderer.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="renderer\ui_renderer.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="ui\game_ui.ixx"><Filter>Source Files</Filter></ClCompile>

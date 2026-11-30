@@ -7,6 +7,7 @@ module;
 module Renderer;
 import <GL/glew.h>;
 import <cassert>;
+import ImageResource;
 
 namespace
 {
@@ -194,7 +195,29 @@ std::expected<void, const char*> Renderer::InitializeMeshRendering()
     sky_program_ = *sky;
     sky_uniforms_ = { glGetUniformLocation(sky_program_, "uSkyViewProjection"),
         glGetUniformLocation(sky_program_, "uHorizonColor"),
-        glGetUniformLocation(sky_program_, "uZenithColor") };
+        glGetUniformLocation(sky_program_, "uZenithColor"),
+        glGetUniformLocation(sky_program_, "uMiddleColor"),
+        glGetUniformLocation(sky_program_, "uSunDirection"),
+        glGetUniformLocation(sky_program_, "uCloudShade"),
+        glGetUniformLocation(sky_program_, "uCloudLight"),
+        glGetUniformLocation(sky_program_, "uCloudOffset") };
+    auto clouds = ImageLoading::Read(shaders.parent_path() / "textures" / "sky" / "clouds.png");
+    if (!clouds) return std::unexpected(clouds.error());
+    while (glGetError() != GL_NO_ERROR) {}
+    glGenTextures(1, &sky_cloud_texture_);
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, sky_cloud_texture_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, clouds->width, clouds->height,
+        0, GL_RGBA, GL_UNSIGNED_BYTE, clouds->rgba.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glUseProgram(sky_program_);
+    glUniform1i(glGetUniformLocation(sky_program_, "uCloudTexture"), 4);
+    if (!sky_cloud_texture_ || glGetError() != GL_NO_ERROR)
+        return std::unexpected("Cannot upload sky cloud texture.");
 
     constexpr unsigned longitude_segments = 32, latitude_segments = 16;
     std::vector<glm::vec3> positions;
@@ -378,6 +401,8 @@ void Renderer::CollectUnusedMeshes()
 
 void Renderer::ReleaseMeshRendering()
 {
+    glDeleteTextures(1, &sky_cloud_texture_);
+    sky_cloud_texture_ = 0;
     glDeleteBuffers(1, &sky_indices_);
     glDeleteBuffers(1, &sky_vertices_);
     glDeleteVertexArrays(1, &sky_vao_);

@@ -178,10 +178,18 @@ void Renderer::RenderShadowMap(const RenderFrame& frame)
 
 void Renderer::RenderSky(const RenderFrame& frame)
 {
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, sky_cloud_texture_);
     glUseProgram(sky_program_);
     glUniformMatrix4fv(sky_uniforms_.view_projection, 1, GL_FALSE, &frame.sky_view_projection[0][0]);
     glUniform3fv(sky_uniforms_.horizon_color, 1, &frame.horizon_color[0]);
     glUniform3fv(sky_uniforms_.zenith_color, 1, &frame.zenith_color[0]);
+    const auto& atmosphere = frame.sky_atmosphere;
+    glUniform3fv(sky_uniforms_.middle_color, 1, &atmosphere.middle_color[0]);
+    glUniform3fv(sky_uniforms_.sun_direction, 1, &frame.direction_to_light[0]);
+    glUniform3fv(sky_uniforms_.cloud_shade, 1, &atmosphere.cloud_shade[0]);
+    glUniform3fv(sky_uniforms_.cloud_light, 1, &atmosphere.cloud_light[0]);
+    glUniform1f(sky_uniforms_.cloud_offset, atmosphere.cloud_offset);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     glDepthMask(GL_FALSE);

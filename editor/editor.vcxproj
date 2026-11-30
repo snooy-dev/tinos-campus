@@ -98,6 +98,7 @@
   <Import Project="..\engine\runtime.props" />
   <ItemGroup>
     <ClCompile Include="editor.cpp" />
+    <ClInclude Include="..\game\sun_cycle.hpp" />
     <ClCompile Include="..\game\campus_game.ixx" />
     <ClCompile Include="..\game\campus_menu.ixx" />
     <ClCompile Include="..\game\tino.ixx" />

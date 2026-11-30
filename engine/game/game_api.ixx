@@ -4,7 +4,15 @@ export import Input;
 export import GameUi;
 export import MeshResource;
 
-export inline constexpr unsigned kGameApiVersion = 9;
+export inline constexpr unsigned kGameApiVersion = 10;
+
+export struct SkyAtmosphere
+{
+    glm::vec3 middle_color{ 0.30f, 0.52f, 0.71f };
+    glm::vec3 cloud_shade{ 0.64f, 0.65f, 0.69f };
+    glm::vec3 cloud_light{ 0.95f, 0.95f, 0.95f };
+    float cloud_offset = 0.0f;
+};
 
 export struct GameFrame
 {
@@ -23,6 +31,7 @@ export struct GameFrame
     bool sky_enabled = false;
     UiFrame ui;
     bool gameplay_paused = false;
+    SkyAtmosphere sky_atmosphere;
 };
 
 // Borrowed on the main thread until Shutdown returns; no work may be submitted during shutdown.

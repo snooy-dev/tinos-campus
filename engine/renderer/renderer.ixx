@@ -29,6 +29,7 @@ export struct RenderFrame
     std::optional<RenderViewport> viewport;
     std::function<void()> draw_overlay;
     UiFrame ui;
+    SkyAtmosphere sky_atmosphere;
 };
 
 export inline RenderFrame MakeRenderFrame(int width, int height, GameFrame frame)
@@ -36,7 +37,7 @@ export inline RenderFrame MakeRenderFrame(int width, int height, GameFrame frame
     return { width, height, frame.view_projection, std::move(frame.meshes), frame.camera,
         frame.direction_to_light, frame.light_view_projection, frame.shadows_enabled,
         frame.sky_ambient, frame.ground_ambient, frame.sky_view_projection,
-        frame.horizon_color, frame.zenith_color, frame.sky_enabled, {}, {}, std::move(frame.ui) };
+        frame.horizon_color, frame.zenith_color, frame.sky_enabled, {}, {}, std::move(frame.ui), frame.sky_atmosphere };
 }
 
 // Lifecycle and frame submission belong to the main thread; Application and JobSystem must outlive Renderer.
@@ -103,10 +104,12 @@ private:
     unsigned program_ = 0;
     unsigned shadow_program_ = 0, shadow_fbo_ = 0, shadow_depth_ = 0;
     unsigned sky_program_ = 0, sky_vao_ = 0, sky_vertices_ = 0, sky_indices_ = 0;
+    unsigned sky_cloud_texture_ = 0;
     int sky_index_count_ = 0;
     struct SkyLocations
     {
         int view_projection, horizon_color, zenith_color;
+        int middle_color, sun_direction, cloud_shade, cloud_light, cloud_offset;
     } sky_uniforms_{};
     static constexpr int kShadowSize = 1024;
     struct ShadowLocations

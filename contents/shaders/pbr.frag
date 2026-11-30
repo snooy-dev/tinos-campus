@@ -101,9 +101,12 @@ void main()
 
     float hemisphereWeight = clamp(normal.y * 0.5 + 0.5, 0.0, 1.0);
     vec3 ambient = mix(uGroundAmbient, uSkyAmbient, hemisphereWeight);
-    vec3 color = (diffuse * halfLambert + specular * noL) * (2.6 * shadowVisibility(noL))
+    float sunlight = smoothstep(0.0, 0.24, light.y);
+    vec3 lightColor = mix(vec3(1.0, 0.58, 0.32), vec3(1.0), smoothstep(0.0, 0.65, light.y));
+    vec3 color = (diffuse * halfLambert + specular * noL) * lightColor
+        * (2.6 * sunlight * shadowVisibility(noL))
         + ambient * mix(base.rgb, f0, metallic);
     float rim = pow(1.0 - clamp(noV, 0.0, 1.0), max(uRimPower, 1.0));
-    color += max(uRimColor, vec3(0.0)) * max(uRimStrength, 0.0) * rim;
+    color += max(uRimColor, vec3(0.0)) * max(uRimStrength, 0.0) * rim * mix(0.18, 1.0, sunlight);
     fragColor = vec4(toSrgb(clamp(color, 0.0, 1.0)), 1.0);
 }
