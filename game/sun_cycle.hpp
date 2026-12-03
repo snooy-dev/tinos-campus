@@ -25,15 +25,16 @@ inline void ApplySunCycle(GameFrame& frame, double hour, glm::vec3 shadow_center
     {
         double hour;
         glm::vec3 horizon, middle, upper, cloud_shade, cloud_light, sky_ambient, ground_ambient;
+        float fog_density;
     };
     // Linear RGB. Midday and sunset use the sampled reference colors.
     const std::array<Palette, 6> palettes{{
-        { 5, {.38f,.19f,.25f}, {.17f,.11f,.24f}, {.055f,.049f,.15f}, {.22f,.14f,.26f}, {.58f,.35f,.43f}, {.11f,.085f,.15f}, {.070f,.053f,.082f} },
-        { 8, {.66f,.76f,.63f}, {.32f,.56f,.72f}, {.15f,.32f,.52f}, {.52f,.58f,.62f}, {.87f,.86f,.68f}, {.18f,.23f,.30f}, {.12f,.14f,.09f} },
-        {12, {.527f,.880f,.672f}, {.254f,.546f,.730f}, {.127f,.279f,.445f}, {.591f,.604f,.503f}, {.672f,.687f,.539f}, {.16f,.23f,.32f}, {.12f,.17f,.085f} },
-        {18, {.558f,.413f,.242f}, {.445f,.287f,.287f}, {.347f,.212f,.231f}, {.784f,.434f,.323f}, {.896f,.687f,.479f}, {.22f,.12f,.11f}, {.13f,.075f,.06f} },
-        {22, {.023f,.039f,.083f}, {.012f,.021f,.062f}, {.004f,.009f,.035f}, {.019f,.028f,.059f}, {.045f,.059f,.106f}, {.028f,.043f,.087f}, {.015f,.023f,.039f} },
-        {29, {.38f,.19f,.25f}, {.17f,.11f,.24f}, {.055f,.049f,.15f}, {.22f,.14f,.26f}, {.58f,.35f,.43f}, {.11f,.085f,.15f}, {.070f,.053f,.082f} },
+        { 5, {.38f,.19f,.25f}, {.17f,.11f,.24f}, {.055f,.049f,.15f}, {.22f,.14f,.26f}, {.58f,.35f,.43f}, {.11f,.085f,.15f}, {.070f,.053f,.082f}, .145f },
+        { 8, {.66f,.76f,.63f}, {.32f,.56f,.72f}, {.15f,.32f,.52f}, {.52f,.58f,.62f}, {.87f,.86f,.68f}, {.18f,.23f,.30f}, {.12f,.14f,.09f}, .034f },
+        {12, {.527f,.880f,.672f}, {.254f,.546f,.730f}, {.127f,.279f,.445f}, {.591f,.604f,.503f}, {.672f,.687f,.539f}, {.16f,.23f,.32f}, {.12f,.17f,.085f}, .012f },
+        {18, {.558f,.413f,.242f}, {.445f,.287f,.287f}, {.347f,.212f,.231f}, {.784f,.434f,.323f}, {.896f,.687f,.479f}, {.22f,.12f,.11f}, {.13f,.075f,.06f}, .037f },
+        {22, {.023f,.039f,.083f}, {.012f,.021f,.062f}, {.004f,.009f,.035f}, {.019f,.028f,.059f}, {.045f,.059f,.106f}, {.028f,.043f,.087f}, {.015f,.023f,.039f}, .090f },
+        {29, {.38f,.19f,.25f}, {.17f,.11f,.24f}, {.055f,.049f,.15f}, {.22f,.14f,.26f}, {.58f,.35f,.43f}, {.11f,.085f,.15f}, {.070f,.053f,.082f}, .145f },
     }};
     const double palette_hour = hour < palettes.front().hour ? hour + 24.0 : hour;
     auto next = std::ranges::upper_bound(palettes, palette_hour, {}, &Palette::hour);
@@ -42,6 +43,7 @@ inline void ApplySunCycle(GameFrame& frame, double hour, glm::vec3 shadow_center
     const float weight = glm::smoothstep(0.0f, 1.0f,
         static_cast<float>((palette_hour - before.hour) / (after.hour - before.hour)));
     frame.horizon_color = glm::mix(before.horizon, after.horizon, weight);
+    frame.fog.density = std::lerp(before.fog_density, after.fog_density, weight);
     frame.zenith_color = glm::mix(before.upper, after.upper, weight);
     frame.sky_atmosphere.middle_color = glm::mix(before.middle, after.middle, weight);
     frame.sky_atmosphere.cloud_shade = glm::mix(before.cloud_shade, after.cloud_shade, weight);

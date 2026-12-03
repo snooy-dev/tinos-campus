@@ -108,6 +108,7 @@
     <ClCompile Include="..\engine\assets\mesh_resource.cpp" Condition="'$(LevelTests)' == 'true'" />
     <None Include="game.def" />
     <ClInclude Include="sun_cycle.hpp" />
+    <ClInclude Include="fog_weather.hpp" />
     <ClInclude Include="street_lamp.hpp" />
     <ClInclude Include="scene_links.hpp" />
     <ClInclude Include="building_catalog.hpp" />

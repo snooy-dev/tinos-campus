@@ -204,6 +204,14 @@ std::expected<void, const char*> Renderer::InitializeMeshRendering()
     if (!InitializeShadowMap(spot_shadow_))
         return std::unexpected("Spotlight shadow framebuffer creation failed.");
 
+    auto fog = LoadProgram(shaders / "fog.vert", shaders / "fog.frag");
+    if (!fog) return std::unexpected(fog.error());
+    fog_program_ = *fog;
+    auto composite = LoadProgram(shaders / "fog.vert", shaders / "fog_composite.frag");
+    if (!composite) return std::unexpected(composite.error());
+    fog_composite_program_ = *composite;
+    if (auto initialized = InitializeFogRendering(); !initialized) return initialized;
+
     auto sky = LoadProgram(shaders / "sky.vert", shaders / "sky.frag");
     if (!sky) return std::unexpected(sky.error());
     sky_program_ = *sky;

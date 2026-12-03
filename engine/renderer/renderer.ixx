@@ -32,6 +32,7 @@ export struct RenderFrame
     SkyAtmosphere sky_atmosphere;
     std::optional<PlacementPreview> placement_preview;
     std::optional<SpotLight> spot_light;
+    VolumetricFog fog;
 };
 
 export inline RenderFrame MakeRenderFrame(int width, int height, GameFrame frame)
@@ -40,7 +41,7 @@ export inline RenderFrame MakeRenderFrame(int width, int height, GameFrame frame
         frame.direction_to_light, frame.light_view_projection, frame.shadows_enabled,
         frame.sky_ambient, frame.ground_ambient, frame.sky_view_projection,
         frame.horizon_color, frame.zenith_color, frame.sky_enabled, {}, {}, std::move(frame.ui),
-        frame.sky_atmosphere, std::move(frame.placement_preview), frame.spot_light };
+        frame.sky_atmosphere, std::move(frame.placement_preview), frame.spot_light, frame.fog };
 }
 
 // Lifecycle and frame submission belong to the main thread; Application and JobSystem must outlive Renderer.
@@ -67,6 +68,24 @@ private:
         std::span<const MeshDraw> meshes, std::optional<std::size_t> fixture_draw = {});
 
     void RenderSky(const RenderFrame& frame);
+    std::expected<void, const char*> InitializeFogRendering();
+    bool BeginFogScene(const RenderViewport& area);
+    void RenderFog(const RenderFrame& frame, const RenderViewport& area, const glm::mat4& spot_view_projection);
+    void ReleaseFogTargets();
+    void ReleaseFogRendering();
+    struct FogTargets
+    {
+        int width = 0, height = 0;
+        unsigned scene = 0, scene_color = 0, scene_depth = 0;
+        unsigned volume = 0, scatter = 0, ray_distance = 0;
+    } fog_targets_;
+    unsigned fog_program_ = 0, fog_composite_program_ = 0, fog_vao_ = 0;
+    struct FogLocations
+    {
+        int inverse_vp, density, time, color, sun_direction, sun_view_projection, sun_shadows;
+        int spot_position, spot_direction, spot_radiance, spot_range, spot_cone, spot_view_projection;
+    } fog_uniforms_{};
+    int fog_composite_inverse_vp_ = -1;
     void RenderUi(const RenderFrame& frame);
     void DrawLitMesh(const MeshDraw& draw, unsigned primitive);
     float preview_line_width_ = 1.0f;

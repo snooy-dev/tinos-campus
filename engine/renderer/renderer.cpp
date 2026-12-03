@@ -113,6 +113,7 @@ void Renderer::Run()
     if (context_result)
     {
         ReleaseUiRendering();
+        ReleaseFogRendering();
         ReleaseMeshRendering();
         application_->ReleaseContext();
     }
@@ -238,7 +239,8 @@ void Renderer::Render(const RenderFrame& frame)
     glBindTexture(GL_TEXTURE_2D, spot_shadow_.depth);
     const auto area = frame.viewport.value_or(RenderViewport{
         0, 0, frame.framebuffer_width, frame.framebuffer_height });
-    glViewport(area.x, area.y, area.width, area.height);
+    const bool fog_active = frame.fog.density > 0.0f && BeginFogScene(area);
+    glViewport(fog_active ? 0 : area.x, fog_active ? 0 : area.y, area.width, area.height);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (frame.sky_enabled)
         RenderSky(frame);
@@ -302,6 +304,8 @@ void Renderer::Render(const RenderFrame& frame)
         glDisable(GL_BLEND);
     }
     glBindVertexArray(0);
+    if (fog_active)
+        RenderFog(frame, area, spot_view_projection);
     RenderUi(frame);
     if (frame.draw_overlay)
         frame.draw_overlay();

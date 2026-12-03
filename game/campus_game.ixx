@@ -1,6 +1,7 @@
 module;
 #include "scene_links.hpp"
 #include "building_catalog.hpp"
+#include "fog_weather.hpp"
 
 export module CampusGameRuntime;
 
@@ -89,7 +90,7 @@ public:
         if (!transition_.Active()) menu_.Update(ui_input);
         if (!was_paused && !menu_.Paused())
         {
-            elapsed_in_day_ = std::fmod(elapsed_in_day_ + delta_seconds, sun_cycle::kDaySeconds);
+            elapsed_world_ += delta_seconds;
             cloud_offset_ = std::fmod(cloud_offset_ + static_cast<float>(delta_seconds) * 0.0035f, 1.0f);
             if (transition_.Active())
             {
@@ -116,6 +117,9 @@ public:
                 }
             }
         }
+        const auto seconds_in_day = std::fmod(elapsed_world_, sun_cycle::kDaySeconds);
+        const auto day = static_cast<std::uint64_t>(elapsed_world_ / sun_cycle::kDaySeconds);
+        const float fog_strength = fog_weather_.Update(day, seconds_in_day);
         auto& scene = active_->level.GetScene();
         const auto& camera = scene.GetActiveCamera();
         const bool perspective = camera.GetProjectionMode() == ProjectionMode::Perspective;
@@ -155,8 +159,10 @@ public:
         }
         else
         {
-            const auto hour = sun_cycle::GameHour(elapsed_in_day_);
+            const auto hour = sun_cycle::GameHour(seconds_in_day);
             sun_cycle::ApplySunCycle(frame, hour, active_->tino->GetLocalTransform().position);
+            frame.fog.density *= fog_strength;
+            frame.fog.time = static_cast<float>(elapsed_world_);
             if (active_name_ == "start.json")
                 street_lamp::AddToFrame(frame, lamp_mesh_, hour);
             frame.sky_atmosphere.cloud_offset = cloud_offset_;
@@ -378,6 +384,7 @@ private:
     BuildingPlacement buildings_;
     CampusMenu menu_;
     std::string error_;
-    double elapsed_in_day_ = 0.0;
+    double elapsed_world_ = 0.0;
+    FogWeather fog_weather_;
     float cloud_offset_ = 0.0f;
 };

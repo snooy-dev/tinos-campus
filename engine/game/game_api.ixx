@@ -4,7 +4,7 @@ export import Input;
 export import GameUi;
 export import MeshResource;
 
-export inline constexpr unsigned kGameApiVersion = 15;
+export inline constexpr unsigned kGameApiVersion = 16;
 
 export struct SpotLight
 {
@@ -34,6 +34,12 @@ export struct SkyAtmosphere
     float cloud_offset = 0.0f;
 };
 
+export struct VolumetricFog
+{
+    float density = 0.0f;
+    float time = 0.0f;
+};
+
 export struct GameFrame
 {
     glm::mat4 view_projection{ 1.0f };
@@ -54,6 +60,7 @@ export struct GameFrame
     SkyAtmosphere sky_atmosphere;
     std::optional<PlacementPreview> placement_preview;
     std::optional<SpotLight> spot_light;
+    VolumetricFog fog;
 };
 
 // Borrowed on the main thread until Shutdown returns; no work may be submitted during shutdown.
