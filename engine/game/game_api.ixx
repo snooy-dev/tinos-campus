@@ -4,7 +4,7 @@ export import Input;
 export import GameUi;
 export import MeshResource;
 
-export inline constexpr unsigned kGameApiVersion = 10;
+export inline constexpr unsigned kGameApiVersion = 11;
 
 export struct SkyAtmosphere
 {

@@ -8,10 +8,10 @@ import Input;
 export class Tino final : public Character
 {
 public:
-    Tino(Scene& scene, MeshHandle mesh) : Character(scene)
+    Tino(Scene& scene, MeshHandle mesh) : Character(scene), walk_mesh_(std::move(mesh))
     {
         body_ = AddComponent<MeshComponent>();
-        body_->SetMesh(std::move(mesh), "tino.glb");
+        body_->SetMesh(walk_mesh_, "tino.glb");
 
         arm_ = AddComponent<CameraArmComponent>();
         Transform pivot;
@@ -22,11 +22,34 @@ public:
     }
 
     [[nodiscard]] CameraComponent* GetCamera() const { return camera_; }
+    void SetRoomCameraHeading(float yaw) { room_heading_ = yaw; }
     void SetInput(const Input& input) { input_ = input; }
+    [[nodiscard]] bool UsingSeat() const { return seat_.has_value(); }
+
+    void Sit(MeshHandle mesh, glm::vec3 position, float yaw)
+    {
+        constexpr float full_turn = 2.0f * std::numbers::pi_v<float>;
+        seat_ = SeatMotion{ GetLocalTransform().position, position, body_yaw_,
+            body_yaw_ + std::remainder(yaw - body_yaw_, full_turn) };
+        body_->SetMesh(std::move(mesh), "library/tino_sit.glb");
+        body_->SetAnimationTime(0.0);
+        walk_time_ = 0.0;
+    }
+
+    void Stand()
+    {
+        if (seat_) seat_->standing_up = true;
+    }
 
     void Update(double delta_seconds) override
     {
-        if (input_.orbit_x != 0.0 || input_.orbit_y != 0.0)
+        if (seat_)
+        {
+            UpdateSeat(delta_seconds);
+            input_ = {};
+            return;
+        }
+        if (!room_heading_ && (input_.orbit_x != 0.0 || input_.orbit_y != 0.0))
         {
             constexpr float sensitivity = glm::radians(0.2f);
             constexpr float pitch_limit = glm::radians(80.0f);
@@ -42,7 +65,7 @@ public:
         if (direction != glm::vec3{ 0.0f })
         {
             const glm::vec3 up{ 0.0f, 1.0f, 0.0f };
-            const auto camera_heading = glm::angleAxis(camera_yaw_, up);
+            const auto camera_heading = glm::angleAxis(room_heading_.value_or(camera_yaw_), up);
             const auto movement = camera_heading * glm::normalize(direction);
             Move(movement * 3.0f, delta_seconds);
             walk_time_ += delta_seconds;
@@ -57,9 +80,7 @@ public:
             body_yaw_ = std::remainder(body_yaw_ + std::clamp(remaining, -max_turn, max_turn),
                 full_turn);
 
-            auto body_transform = body_->GetLocalTransform();
-            body_transform.rotation = glm::angleAxis(body_yaw_, up);
-            body_->SetLocalTransform(body_transform);
+            SetBodyYaw(body_yaw_);
         }
         else
         {
@@ -71,11 +92,51 @@ public:
     }
 
 private:
+    struct SeatMotion
+    {
+        glm::vec3 standing, seated;
+        float standing_yaw, seated_yaw;
+        double seconds = 0.0;
+        bool standing_up = false;
+    };
+
+    void SetBodyYaw(float yaw)
+    {
+        body_yaw_ = yaw;
+        auto pose = body_->GetLocalTransform();
+        pose.rotation = glm::angleAxis(yaw, glm::vec3{ 0, 1, 0 });
+        body_->SetLocalTransform(pose);
+    }
+
+    void UpdateSeat(double seconds)
+    {
+        constexpr double pose_time = .32;
+        auto& motion = *seat_;
+        motion.seconds = std::clamp(motion.seconds + (motion.standing_up ? -seconds : seconds), 0.0, pose_time);
+        const float progress = static_cast<float>(motion.seconds / pose_time);
+        const float blend = glm::smoothstep(0.0f, 1.0f, progress);
+        auto pose = GetLocalTransform();
+        pose.position = glm::mix(motion.standing, motion.seated, blend);
+        pose.position.y += .12f * std::sin(std::numbers::pi_v<float> * progress);
+        SetLocalTransform(pose);
+        SetBodyYaw(std::lerp(motion.standing_yaw, motion.seated_yaw, blend));
+        body_->SetAnimationTime(pose_time * blend);
+        if (motion.standing_up && motion.seconds == 0.0)
+        {
+            body_->SetMesh(walk_mesh_, "tino.glb");
+            body_->SetAnimationTime(std::nullopt);
+            seat_.reset();
+        }
+    }
+
+    MeshHandle walk_mesh_;
+    std::optional<SeatMotion> seat_;
     Input input_;
     double walk_time_ = 0.0;
     float camera_yaw_ = 0.0f;
     float pitch_ = glm::radians(-20.0f);
     float body_yaw_ = 0.0f;
+    std::optional<float> room_heading_;
     MeshComponent* body_ = nullptr;
     CameraArmComponent* arm_ = nullptr;
     CameraComponent* camera_ = nullptr;

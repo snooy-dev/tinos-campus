@@ -72,6 +72,7 @@ std::expected<void, const char*> Application::Initialize(bool enable_game_ui)
                 app.ui_events_.clear();
                 app.ui_events_.push_back({ UiEventType::Cancel });
                 app.orbit_blocked_until_release_ = true;
+                app.scroll_y_ = 0.0;
             }
         });
     glfwSetWindowIconifyCallback(window_, [](GLFWwindow* window, int minimized)
@@ -83,6 +84,7 @@ std::expected<void, const char*> Application::Initialize(bool enable_game_ui)
                 app.ui_events_.clear();
                 app.ui_events_.push_back({ UiEventType::Cancel });
                 app.orbit_blocked_until_release_ = true;
+                app.scroll_y_ = 0.0;
             }
         });
 
@@ -117,7 +119,28 @@ std::expected<void, const char*> Application::Initialize(bool enable_game_ui)
                 case GLFW_KEY_ESCAPE:
                     app.ui_events_.push_back({ UiEventType::Escape });
                     break;
+                case GLFW_KEY_E:
+                    app.ui_events_.push_back({ UiEventType::Interact });
+                    break;
+                case GLFW_KEY_LEFT:
+                    app.ui_events_.push_back({ UiEventType::OrbitLeft });
+                    break;
+                case GLFW_KEY_RIGHT:
+                    app.ui_events_.push_back({ UiEventType::OrbitRight });
+                    break;
+                case GLFW_KEY_UP:
+                    app.ui_events_.push_back({ UiEventType::OrbitUp });
+                    break;
+                case GLFW_KEY_DOWN:
+                    app.ui_events_.push_back({ UiEventType::OrbitDown });
+                    break;
                 }
+            });
+        glfwSetScrollCallback(window_, [](GLFWwindow* window, double, double y)
+            {
+                auto& app = *static_cast<Application*>(glfwGetWindowUserPointer(window));
+                if (app.state_.focused && !app.state_.minimized)
+                    app.scroll_y_ += y;
             });
     }
     glfwGetFramebufferSize(window_, &state_.framebuffer_width, &state_.framebuffer_height);
@@ -144,6 +167,7 @@ void Application::Shutdown()
     orbiting_ = false;
     orbit_blocked_until_release_ = false;
     ui_events_.clear();
+    scroll_y_ = 0.0;
 }
 
 ApplicationState Application::ProcessEvents()
@@ -161,6 +185,7 @@ Input Application::SampleInput(bool gameplay_paused)
 {
     assert(std::this_thread::get_id() == owner_thread_ && window_);
     Input input;
+    const double scroll_y = std::exchange(scroll_y_, 0.0);
     const bool active = state_.focused && !state_.minimized && !state_.close_requested;
     const bool right_down = glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
     orbit_blocked_until_release_ = right_down && (gameplay_paused || !active || orbit_blocked_until_release_);
@@ -186,6 +211,7 @@ Input Application::SampleInput(bool gameplay_paused)
         const auto down = [this](int key) { return glfwGetKey(window_, key) == GLFW_PRESS; };
         input.move_right = down(GLFW_KEY_D) - down(GLFW_KEY_A);
         input.move_forward = down(GLFW_KEY_W) - down(GLFW_KEY_S);
+        input.scroll_y = scroll_y;
     }
     return input;
 }

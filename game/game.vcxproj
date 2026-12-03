@@ -108,6 +108,10 @@
     <ClCompile Include="..\engine\assets\mesh_resource.cpp" Condition="'$(LevelTests)' == 'true'" />
     <None Include="game.def" />
     <ClInclude Include="sun_cycle.hpp" />
+    <ClInclude Include="scene_links.hpp" />
+    <ClInclude Include="scene_transition.hpp" />
+    <ClInclude Include="room_camera.hpp" />
+    <ClInclude Include="library_seating.hpp" />
   </ItemGroup>
   <ItemGroup>
     <LevelContent Include="content\**\*" />

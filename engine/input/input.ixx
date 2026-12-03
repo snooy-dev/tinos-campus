@@ -8,4 +8,5 @@ export struct Input
     int move_forward = 0;
     double orbit_x = 0.0;
     double orbit_y = 0.0;
+    double scroll_y = 0.0;
 };
