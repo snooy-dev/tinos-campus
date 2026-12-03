@@ -4,7 +4,17 @@ export import Input;
 export import GameUi;
 export import MeshResource;
 
-export inline constexpr unsigned kGameApiVersion = 13;
+export inline constexpr unsigned kGameApiVersion = 15;
+
+export struct SpotLight
+{
+    glm::vec3 position;
+    glm::vec3 direction;
+    glm::vec3 radiance;
+    float range;
+    float outer_cosine, inner_cosine;
+    std::optional<std::size_t> fixture_draw;
+};
 
 export enum class PlacementPreviewState { Allowed, Blocked, Demolish };
 
@@ -43,6 +53,7 @@ export struct GameFrame
     bool gameplay_paused = false;
     SkyAtmosphere sky_atmosphere;
     std::optional<PlacementPreview> placement_preview;
+    std::optional<SpotLight> spot_light;
 };
 
 // Borrowed on the main thread until Shutdown returns; no work may be submitted during shutdown.

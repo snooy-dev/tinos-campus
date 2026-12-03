@@ -4,6 +4,7 @@ module Renderer;
 
 import <GL/glew.h>;
 import <cassert>;
+import <glm/gtc/matrix_transform.hpp>;
 import "core/log.hpp";
 
 Renderer::~Renderer()
@@ -140,11 +141,10 @@ glm::mat4 Renderer::BindMeshPose(const MeshDraw& draw, const MeshInstance& insta
     return draw.world;
 }
 
-void Renderer::RenderShadowMap(const RenderFrame& frame)
+void Renderer::RenderShadowMap(const ShadowMap& map, const glm::mat4& light_view_projection,
+    std::span<const MeshDraw> meshes, std::optional<std::size_t> fixture_draw)
 {
-    glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glBindFramebuffer(GL_FRAMEBUFFER, shadow_fbo_);
+    glBindFramebuffer(GL_FRAMEBUFFER, map.framebuffer);
     glViewport(0, 0, kShadowSize, kShadowSize);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
@@ -153,9 +153,11 @@ void Renderer::RenderShadowMap(const RenderFrame& frame)
     glPolygonOffset(1.1f, 2.0f);
     glUseProgram(shadow_program_);
     glUniformMatrix4fv(shadow_uniforms_.light_view_projection, 1, GL_FALSE,
-        &frame.light_view_projection[0][0]);
-    for (const auto& draw : frame.meshes)
+        &light_view_projection[0][0]);
+    for (std::size_t index = 0; index < meshes.size(); ++index)
     {
+        if (fixture_draw == index) continue;
+        const auto& draw = meshes[index];
         const auto resource = Upload(draw.data);
         if (!resource) continue;
         for (const auto& instance : draw.data->instances)
@@ -214,10 +216,26 @@ void Renderer::Render(const RenderFrame& frame)
     if (frame.framebuffer_width == 0 || frame.framebuffer_height == 0)
         return;
 
-    if (frame.shadows_enabled)
-        RenderShadowMap(frame);
     glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, shadow_depth_);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glActiveTexture(GL_TEXTURE6);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    if (frame.shadows_enabled)
+        RenderShadowMap(sun_shadow_, frame.light_view_projection, frame.meshes);
+    glm::mat4 spot_view_projection{ 1.0f };
+    if (const auto& spot = frame.spot_light)
+    {
+        const glm::vec3 up = std::abs(spot->direction.y) > .95f
+            ? glm::vec3{ 0, 0, 1 } : glm::vec3{ 0, 1, 0 };
+        const auto view = glm::lookAt(spot->position, spot->position + spot->direction, up);
+        const auto projection = glm::perspective(2.0f * std::acos(spot->outer_cosine), 1.0f, .18f, spot->range);
+        spot_view_projection = projection * view;
+        RenderShadowMap(spot_shadow_, spot_view_projection, frame.meshes, spot->fixture_draw);
+    }
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, sun_shadow_.depth);
+    glActiveTexture(GL_TEXTURE6);
+    glBindTexture(GL_TEXTURE_2D, spot_shadow_.depth);
     const auto area = frame.viewport.value_or(RenderViewport{
         0, 0, frame.framebuffer_width, frame.framebuffer_height });
     glViewport(area.x, area.y, area.width, area.height);
@@ -232,6 +250,15 @@ void Renderer::Render(const RenderFrame& frame)
     glUniform1i(uniforms_.shadows_enabled, frame.shadows_enabled);
     glUniform3fv(uniforms_.sky_ambient, 1, &frame.sky_ambient[0]);
     glUniform3fv(uniforms_.ground_ambient, 1, &frame.ground_ambient[0]);
+    if (const auto& spot = frame.spot_light)
+    {
+        glUniform3fv(uniforms_.spot_position, 1, &spot->position[0]);
+        glUniform3fv(uniforms_.spot_direction, 1, &spot->direction[0]);
+        glUniform3fv(uniforms_.spot_radiance, 1, &spot->radiance[0]);
+        glUniform2f(uniforms_.spot_cone, spot->outer_cosine, spot->inner_cosine);
+        glUniformMatrix4fv(uniforms_.spot_view_projection, 1, GL_FALSE, &spot_view_projection[0][0]);
+    }
+    glUniform1f(uniforms_.spot_range, frame.spot_light ? frame.spot_light->range : 0.0f);
     glUniform4f(uniforms_.placement_tint, 0, 0, 0, 0);
     for (const auto& draw : frame.meshes)
         DrawLitMesh(draw, GL_TRIANGLES);
@@ -315,6 +342,11 @@ void Renderer::DrawLitMesh(const MeshDraw& draw, unsigned primitive)
         glUniform1i(uniforms_.has_normals, has_normals);
         glUniform1i(uniforms_.has_base_texture, material.base_texture.has_value());
         glUniform1i(uniforms_.has_metallic_roughness_texture, material.metallic_roughness_texture.has_value());
+        const auto emissive = material.emissive * draw.emission_scale;
+        glUniform3fv(uniforms_.emissive, 1, &emissive[0]);
+        glUniform1i(uniforms_.has_emissive_texture, material.emissive_texture.has_value());
+        glActiveTexture(GL_TEXTURE5);
+        glBindTexture(GL_TEXTURE_2D, material.emissive_texture ? (*resource)->textures[*material.emissive_texture] : 0);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, material.base_texture ? (*resource)->textures[*material.base_texture] : 0);
         glActiveTexture(GL_TEXTURE1);

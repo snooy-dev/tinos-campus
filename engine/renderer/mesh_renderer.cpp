@@ -127,6 +127,32 @@ MeshHandle Renderer::LoadMeshAsync(std::filesystem::path path)
     return MeshHandle(state);
 }
 
+bool Renderer::InitializeShadowMap(ShadowMap& map)
+{
+    glGenTextures(1, &map.depth);
+    glBindTexture(GL_TEXTURE_2D, map.depth);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, kShadowSize, kShadowSize,
+        0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+    const float border[] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
+    glGenFramebuffers(1, &map.framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, map.framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, map.depth, 0);
+    glDrawBuffer(GL_NONE);
+    glReadBuffer(GL_NONE);
+    const bool complete = map.framebuffer && map.depth &&
+        glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return complete;
+}
+
 std::expected<void, const char*> Renderer::InitializeMeshRendering()
 {
     std::wstring executable(32768, L'\0');
@@ -153,8 +179,14 @@ std::expected<void, const char*> Renderer::InitializeMeshRendering()
         uniform("uAlphaCutoff"), uniform("uHasNormals"), uniform("uHasBaseTexture"),
         uniform("uHasMetallicRoughnessTexture"), uniform("uLightViewProjection"),
         uniform("uDirectionToLight"), uniform("uShadowsEnabled"),
-        uniform("uSkyAmbient"), uniform("uGroundAmbient"), uniform("uPlacementTint"), pose(program_) };
+        uniform("uSkyAmbient"), uniform("uGroundAmbient"), uniform("uPlacementTint"),
+        uniform("uSpotPosition"), uniform("uSpotDirection"), uniform("uSpotRadiance"),
+        uniform("uSpotRange"), uniform("uSpotCone"), uniform("uSpotViewProjection"),
+        uniform("uEmissive"), uniform("uHasEmissiveTexture"),
+        pose(program_) };
     glUseProgram(program_);
+    glUniform1i(uniform("uEmissiveTexture"), 5);
+    glUniform1i(uniform("uSpotShadowMap"), 6);
     glUniform1i(uniform("uBaseTexture"), 0);
     glUniform1i(uniform("uMetallicRoughnessTexture"), 1);
     glUniform1i(uniform("uShadowMap"), 2);
@@ -167,29 +199,11 @@ std::expected<void, const char*> Renderer::InitializeMeshRendering()
     glUniform1i(shadow_uniform("uBaseTexture"), 0);
     glUniform1i(shadow_uniform("uMorphDeltas"), 3);
 
-    glGenTextures(1, &shadow_depth_);
-    glBindTexture(GL_TEXTURE_2D, shadow_depth_);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, kShadowSize, kShadowSize,
-        0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
-    const float border[] = { 1.0f, 1.0f, 1.0f, 1.0f };
-    glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
-    glGenFramebuffers(1, &shadow_fbo_);
-    glBindFramebuffer(GL_FRAMEBUFFER, shadow_fbo_);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, shadow_depth_, 0);
-    glDrawBuffer(GL_NONE);
-    glReadBuffer(GL_NONE);
-    const bool complete = shadow_fbo_ && shadow_depth_ &&
-        glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    if (!complete)
-        return std::unexpected("Shadow framebuffer creation failed.");
+    if (!InitializeShadowMap(sun_shadow_))
+        return std::unexpected("Sun shadow framebuffer creation failed.");
+    if (!InitializeShadowMap(spot_shadow_))
+        return std::unexpected("Spotlight shadow framebuffer creation failed.");
+
     auto sky = LoadProgram(shaders / "sky.vert", shaders / "sky.frag");
     if (!sky) return std::unexpected(sky.error());
     sky_program_ = *sky;
@@ -412,9 +426,13 @@ void Renderer::ReleaseMeshRendering()
     for (auto& [key, resource] : meshes_)
         Release(resource);
     meshes_.clear();
-    glDeleteFramebuffers(1, &shadow_fbo_);
-    glDeleteTextures(1, &shadow_depth_);
+    for (auto* map : { &sun_shadow_, &spot_shadow_ })
+    {
+        glDeleteFramebuffers(1, &map->framebuffer);
+        glDeleteTextures(1, &map->depth);
+        *map = {};
+    }
     if (shadow_program_) glDeleteProgram(shadow_program_);
     if (program_) glDeleteProgram(program_);
-    program_ = shadow_program_ = shadow_fbo_ = shadow_depth_ = 0;
+    program_ = shadow_program_ = 0;
 }

@@ -23,11 +23,13 @@ mat4 SkinMatrix()
 uniform mat4 uViewProjection;
 uniform mat3 uNormalMatrix;
 uniform mat4 uLightViewProjection;
+uniform mat4 uSpotViewProjection;
 
 out vec3 vWorldPosition;
 out vec3 vWorldNormal;
 out vec2 vTexCoord;
 out vec4 vLightPosition;
+out vec4 vSpotPosition;
 
 void main()
 {
@@ -47,5 +49,6 @@ void main()
     vWorldNormal = uNormalMatrix * transpose(inverse(mat3(skin))) * normal;
     vTexCoord = aTexCoord;
     vLightPosition = uLightViewProjection * world;
+    vSpotPosition = uSpotViewProjection * world;
     gl_Position = uViewProjection * world;
 }

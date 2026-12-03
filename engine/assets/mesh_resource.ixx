@@ -20,6 +20,8 @@ export struct MeshMaterial
     float alpha_cutoff = -1.0f;
     bool double_sided = true;
     std::optional<std::size_t> base_texture, metallic_roughness_texture;
+    glm::vec3 emissive{ 0.0f };
+    std::optional<std::size_t> emissive_texture;
 };
 
 export struct MeshGeometry
@@ -217,6 +219,7 @@ export struct MeshDraw
     glm::mat4 world{ 1.0f };
     glm::vec3 color{ 1.0f };
     MeshPose pose;
+    float emission_scale = 1.0f;
 };
 
 export namespace MeshLoading

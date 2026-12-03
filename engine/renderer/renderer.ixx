@@ -31,6 +31,7 @@ export struct RenderFrame
     UiFrame ui;
     SkyAtmosphere sky_atmosphere;
     std::optional<PlacementPreview> placement_preview;
+    std::optional<SpotLight> spot_light;
 };
 
 export inline RenderFrame MakeRenderFrame(int width, int height, GameFrame frame)
@@ -39,7 +40,7 @@ export inline RenderFrame MakeRenderFrame(int width, int height, GameFrame frame
         frame.direction_to_light, frame.light_view_projection, frame.shadows_enabled,
         frame.sky_ambient, frame.ground_ambient, frame.sky_view_projection,
         frame.horizon_color, frame.zenith_color, frame.sky_enabled, {}, {}, std::move(frame.ui),
-        frame.sky_atmosphere, std::move(frame.placement_preview) };
+        frame.sky_atmosphere, std::move(frame.placement_preview), frame.spot_light };
 }
 
 // Lifecycle and frame submission belong to the main thread; Application and JobSystem must outlive Renderer.
@@ -60,7 +61,10 @@ public:
 private:
     void Run();
     void Render(const RenderFrame& frame);
-    void RenderShadowMap(const RenderFrame& frame);
+    struct ShadowMap { unsigned framebuffer = 0, depth = 0; };
+    static bool InitializeShadowMap(ShadowMap& map);
+    void RenderShadowMap(const ShadowMap& map, const glm::mat4& light_view_projection,
+        std::span<const MeshDraw> meshes, std::optional<std::size_t> fixture_draw = {});
 
     void RenderSky(const RenderFrame& frame);
     void RenderUi(const RenderFrame& frame);
@@ -106,7 +110,8 @@ private:
     void ReleaseMeshRendering();
     std::unordered_map<const MeshData*, Resource> meshes_;
     unsigned program_ = 0;
-    unsigned shadow_program_ = 0, shadow_fbo_ = 0, shadow_depth_ = 0;
+    unsigned shadow_program_ = 0;
+    ShadowMap sun_shadow_, spot_shadow_;
     unsigned sky_program_ = 0, sky_vao_ = 0, sky_vertices_ = 0, sky_indices_ = 0;
     unsigned sky_cloud_texture_ = 0;
     int sky_index_count_ = 0;
@@ -127,6 +132,9 @@ private:
         int metallic, roughness, alpha_cutoff, has_normals, has_base_texture, has_metallic_roughness_texture;
         int light_view_projection, direction_to_light, shadows_enabled;
         int sky_ambient, ground_ambient, placement_tint;
+        int spot_position, spot_direction, spot_radiance, spot_range, spot_cone;
+        int spot_view_projection;
+        int emissive, has_emissive_texture;
         MeshPoseLocations pose;
     } uniforms_{};
 

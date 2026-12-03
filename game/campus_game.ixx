@@ -12,6 +12,7 @@ import TinoCharacter;
 import <glm/gtc/matrix_transform.hpp>;
 
 #include "sun_cycle.hpp"
+#include "street_lamp.hpp"
 #include "scene_transition.hpp"
 #include "room_camera.hpp"
 #include "library_seating.hpp"
@@ -59,6 +60,10 @@ public:
         tino_mesh_ = std::move(mesh);
 
         const auto name = file.lexically_relative(content).generic_string();
+        const auto lamp_path = content / "street_lamp.glb";
+        lamp_mesh_ = services.LoadMeshAsync(lamp_path);
+        if (const auto ready = lamp_mesh_.Wait(); !ready)
+            std::println(stderr, "Campus street lamp: {}", ready.error());
         const auto* room = FindRoom(name);
         if (auto entered = Enter(name, std::move(level), room ? room->spawn : scene_links::Position{ 2, 0, 0 });
             !entered) return entered;
@@ -150,7 +155,10 @@ public:
         }
         else
         {
-            sun_cycle::ApplySunCycle(frame, sun_cycle::GameHour(elapsed_in_day_), active_->tino->GetLocalTransform().position);
+            const auto hour = sun_cycle::GameHour(elapsed_in_day_);
+            sun_cycle::ApplySunCycle(frame, hour, active_->tino->GetLocalTransform().position);
+            if (active_name_ == "start.json")
+                street_lamp::AddToFrame(frame, lamp_mesh_, hour);
             frame.sky_atmosphere.cloud_offset = cloud_offset_;
             const auto sky_projection = camera.GetProjectionMode() == ProjectionMode::Perspective
                 ? camera.GetProjectionMatrix(aspect_ratio)
@@ -183,6 +191,7 @@ public:
         active_ = nullptr;
         scenes_.clear();
         tino_mesh_ = {};
+        lamp_mesh_ = {};
     }
 
 private:
@@ -355,6 +364,7 @@ private:
     std::filesystem::path content_;
     IEngineServices* services_ = nullptr;
     MeshHandle tino_mesh_;
+    MeshHandle lamp_mesh_;
     scene_links::Links links_;
     std::map<std::string, LoadedScene> scenes_;
     LoadedScene* active_ = nullptr;
