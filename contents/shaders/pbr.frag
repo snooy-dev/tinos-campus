@@ -20,6 +20,7 @@ uniform bool uShadowsEnabled = false;
 uniform sampler2DShadow uShadowMap;
 uniform vec3 uSkyAmbient = vec3(0.16);
 uniform vec3 uGroundAmbient = vec3(0.16);
+uniform vec4 uPlacementTint;
 uniform vec3 uRimColor = vec3(0.55, 0.7, 1.0);
 uniform float uRimStrength = 0.25;
 uniform float uRimPower = 3.0;
@@ -60,6 +61,11 @@ float shadowVisibility(float noL)
 
 void main()
 {
+    if (uPlacementTint.a > 0.0)
+    {
+        fragColor = uPlacementTint;
+        return;
+    }
     vec3 faceNormal = cross(dFdx(vWorldPosition), dFdy(vWorldPosition));
     vec3 normal = uHasNormals ? vWorldNormal : faceNormal;
     if (uHasNormals && !gl_FrontFacing)
@@ -69,11 +75,11 @@ void main()
     vec4 base = uBaseColor;
     if (uHasBaseTexture)
         base *= texture(uBaseTexture, vTexCoord);
+    if (base.a < uAlphaCutoff)
+        discard;
     vec2 metalRough = vec2(uMetallic, uRoughness);
     if (uHasMetallicRoughnessTexture)
         metalRough *= texture(uMetallicRoughnessTexture, vTexCoord).bg;
-    if (base.a < uAlphaCutoff)
-        discard;
 
     float metallic = clamp(metalRough.x, 0.0, 1.0);
     float roughness = clamp(metalRough.y, 0.06, 1.0);

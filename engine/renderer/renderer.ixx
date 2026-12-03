@@ -30,6 +30,7 @@ export struct RenderFrame
     std::function<void()> draw_overlay;
     UiFrame ui;
     SkyAtmosphere sky_atmosphere;
+    std::optional<PlacementPreview> placement_preview;
 };
 
 export inline RenderFrame MakeRenderFrame(int width, int height, GameFrame frame)
@@ -37,7 +38,8 @@ export inline RenderFrame MakeRenderFrame(int width, int height, GameFrame frame
     return { width, height, frame.view_projection, std::move(frame.meshes), frame.camera,
         frame.direction_to_light, frame.light_view_projection, frame.shadows_enabled,
         frame.sky_ambient, frame.ground_ambient, frame.sky_view_projection,
-        frame.horizon_color, frame.zenith_color, frame.sky_enabled, {}, {}, std::move(frame.ui), frame.sky_atmosphere };
+        frame.horizon_color, frame.zenith_color, frame.sky_enabled, {}, {}, std::move(frame.ui),
+        frame.sky_atmosphere, std::move(frame.placement_preview) };
 }
 
 // Lifecycle and frame submission belong to the main thread; Application and JobSystem must outlive Renderer.
@@ -62,6 +64,8 @@ private:
 
     void RenderSky(const RenderFrame& frame);
     void RenderUi(const RenderFrame& frame);
+    void DrawLitMesh(const MeshDraw& draw, unsigned primitive);
+    float preview_line_width_ = 1.0f;
     std::expected<void, const char*> InitializeUiRendering(unsigned program);
     void ReleaseUiRendering();
     unsigned UploadUiTexture(const UiTextureHandle& owner);
@@ -122,7 +126,7 @@ private:
         int view_projection, model, normal_matrix, camera, base_color;
         int metallic, roughness, alpha_cutoff, has_normals, has_base_texture, has_metallic_roughness_texture;
         int light_view_projection, direction_to_light, shadows_enabled;
-        int sky_ambient, ground_ambient;
+        int sky_ambient, ground_ambient, placement_tint;
         MeshPoseLocations pose;
     } uniforms_{};
 

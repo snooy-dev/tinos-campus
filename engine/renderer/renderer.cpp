@@ -87,6 +87,12 @@ void Renderer::Run()
         {
             glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
             result = InitializeMeshRendering();
+            if (result)
+            {
+                float widths[2]{ 1, 1 };
+                glGetFloatv(GL_ALIASED_LINE_WIDTH_RANGE, widths);
+                preview_line_width_ = std::min(2.0f, widths[1]);
+            }
         }
     }
 
@@ -226,55 +232,98 @@ void Renderer::Render(const RenderFrame& frame)
     glUniform1i(uniforms_.shadows_enabled, frame.shadows_enabled);
     glUniform3fv(uniforms_.sky_ambient, 1, &frame.sky_ambient[0]);
     glUniform3fv(uniforms_.ground_ambient, 1, &frame.ground_ambient[0]);
+    glUniform4f(uniforms_.placement_tint, 0, 0, 0, 0);
     for (const auto& draw : frame.meshes)
+        DrawLitMesh(draw, GL_TRIANGLES);
+
+    if (const auto& preview = frame.placement_preview)
     {
-        const auto resource = Upload(draw.data);
-        if (!resource)
+        glm::vec3 ground, lines;
+        switch (preview->state)
         {
-#ifdef _DEBUG
-            const auto failed = meshes_.find(draw.data.get());
-            if (failed != meshes_.end() && !failed->second.error_reported)
-            {
-                LOG(Error, "{}", resource.error());
-                failed->second.error_reported = true;
-            }
-#endif
-            continue;
+        case PlacementPreviewState::Allowed:
+            ground = { .04f, .72f, .42f };
+            lines = { .95f, .98f, 1.0f };
+            break;
+        case PlacementPreviewState::Blocked:
+            ground = { .74f, .026f, .022f };
+            lines = { 1.0f, .32f, .26f };
+            break;
+        case PlacementPreviewState::Demolish:
+            ground = { .88f, .20f, .03f };
+            lines = { 1.0f, .48f, .13f };
+            break;
         }
-        for (const auto& instance : draw.data->instances)
-        {
-            const auto& geometry = (*resource)->geometries[instance.geometry];
-            const auto model = BindMeshPose(draw, instance, geometry, uniforms_.pose);
-            const auto linear = glm::mat3(model);
-            const float determinant = glm::determinant(linear);
-            const auto& material = draw.data->geometries[instance.geometry].material;
-            const bool has_normals = geometry.normals != 0 && determinant != 0.0f && std::isfinite(determinant);
-            const auto normal = has_normals ? glm::transpose(glm::inverse(linear)) : glm::mat3(1.0f);
-            const auto color = material.base_color * glm::vec4(draw.color, 1.0f);
-            glUniformMatrix4fv(uniforms_.model, 1, GL_FALSE, &model[0][0]);
-            glUniformMatrix3fv(uniforms_.normal_matrix, 1, GL_FALSE, &normal[0][0]);
-            glUniform4fv(uniforms_.base_color, 1, &color[0]);
-            glUniform1f(uniforms_.metallic, material.metallic);
-            glUniform1f(uniforms_.roughness, material.roughness);
-            glUniform1f(uniforms_.alpha_cutoff, material.alpha_cutoff);
-            glUniform1i(uniforms_.has_normals, has_normals);
-            glUniform1i(uniforms_.has_base_texture, material.base_texture.has_value());
-            glUniform1i(uniforms_.has_metallic_roughness_texture, material.metallic_roughness_texture.has_value());
-            glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_2D, material.base_texture ? (*resource)->textures[*material.base_texture] : 0);
-            glActiveTexture(GL_TEXTURE1);
-            glBindTexture(GL_TEXTURE_2D,
-                material.metallic_roughness_texture ? (*resource)->textures[*material.metallic_roughness_texture] : 0);
-            glFrontFace(determinant < 0.0f ? GL_CW : GL_CCW);
-            if (material.double_sided) glDisable(GL_CULL_FACE);
-            else glEnable(GL_CULL_FACE);
-            glBindVertexArray(geometry.vao);
-            glDrawElements(GL_TRIANGLES, geometry.count, GL_UNSIGNED_INT, nullptr);
-        }
+        glEnable(GL_BLEND);
+        glBlendEquation(GL_FUNC_ADD);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+        glDepthMask(GL_FALSE);
+        glUniform4f(uniforms_.placement_tint, ground.r, ground.g, ground.b, .55f);
+        DrawLitMesh(preview->footprint, GL_TRIANGLES);
+
+        glDepthFunc(GL_LEQUAL);
+        glLineWidth(preview_line_width_);
+        const auto border = glm::mix(ground, lines, .7f);
+        glUniform4f(uniforms_.placement_tint, border.r, border.g, border.b, .9f);
+        DrawLitMesh(preview->footprint_border, GL_LINES);
+        glUniform4f(uniforms_.placement_tint, lines.r, lines.g, lines.b, .82f);
+        DrawLitMesh(preview->frame, GL_LINES);
+        glLineWidth(1.0f);
+        glDepthFunc(GL_LESS);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
     }
     glBindVertexArray(0);
     RenderUi(frame);
     if (frame.draw_overlay)
         frame.draw_overlay();
     application_->Present();
+}
+
+void Renderer::DrawLitMesh(const MeshDraw& draw, unsigned primitive)
+{
+    const auto resource = Upload(draw.data);
+    if (!resource)
+    {
+#ifdef _DEBUG
+        const auto failed = meshes_.find(draw.data.get());
+        if (failed != meshes_.end() && !failed->second.error_reported)
+        {
+            LOG(Error, "{}", resource.error());
+            failed->second.error_reported = true;
+        }
+#endif
+        return;
+    }
+    for (const auto& instance : draw.data->instances)
+    {
+        const auto& geometry = (*resource)->geometries[instance.geometry];
+        const auto model = BindMeshPose(draw, instance, geometry, uniforms_.pose);
+        const auto linear = glm::mat3(model);
+        const float determinant = glm::determinant(linear);
+        const auto& material = draw.data->geometries[instance.geometry].material;
+        const bool has_normals = geometry.normals != 0 && determinant != 0.0f && std::isfinite(determinant);
+        const auto normal = has_normals ? glm::transpose(glm::inverse(linear)) : glm::mat3(1.0f);
+        const auto color = material.base_color * glm::vec4(draw.color, 1.0f);
+        glUniformMatrix4fv(uniforms_.model, 1, GL_FALSE, &model[0][0]);
+        glUniformMatrix3fv(uniforms_.normal_matrix, 1, GL_FALSE, &normal[0][0]);
+        glUniform4fv(uniforms_.base_color, 1, &color[0]);
+        glUniform1f(uniforms_.metallic, material.metallic);
+        glUniform1f(uniforms_.roughness, material.roughness);
+        glUniform1f(uniforms_.alpha_cutoff, material.alpha_cutoff);
+        glUniform1i(uniforms_.has_normals, has_normals);
+        glUniform1i(uniforms_.has_base_texture, material.base_texture.has_value());
+        glUniform1i(uniforms_.has_metallic_roughness_texture, material.metallic_roughness_texture.has_value());
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, material.base_texture ? (*resource)->textures[*material.base_texture] : 0);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D,
+            material.metallic_roughness_texture ? (*resource)->textures[*material.metallic_roughness_texture] : 0);
+        glFrontFace(determinant < 0.0f ? GL_CW : GL_CCW);
+        if (material.double_sided) glDisable(GL_CULL_FACE);
+        else glEnable(GL_CULL_FACE);
+        glBindVertexArray(geometry.vao);
+        glDrawElements(primitive, geometry.count, GL_UNSIGNED_INT, nullptr);
+    }
 }

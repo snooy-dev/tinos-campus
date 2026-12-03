@@ -1,5 +1,6 @@
 module;
 #include "scene_links.hpp"
+#include "building_catalog.hpp"
 
 export module CampusGameRuntime;
 
@@ -14,6 +15,7 @@ import <glm/gtc/matrix_transform.hpp>;
 #include "scene_transition.hpp"
 #include "room_camera.hpp"
 #include "library_seating.hpp"
+#include "building_placement.hpp"
 
 export class CampusGame final : public IGame
 {
@@ -60,9 +62,13 @@ public:
         const auto* room = FindRoom(name);
         if (auto entered = Enter(name, std::move(level), room ? room->spawn : scene_links::Position{ 2, 0, 0 });
             !entered) return entered;
+        buildings_.Load(content, services);
         for (const auto& [target, caption] : std::array{
             std::pair{ &door_prompt_, L"E  문 열기" }, std::pair{ &door_error_, L"문을 열 수 없습니다" },
-            std::pair{ &sit_prompt_, L"E  앉기" }, std::pair{ &stand_prompt_, L"E  일어나기" } })
+            std::pair{ &sit_prompt_, L"E  앉기" }, std::pair{ &stand_prompt_, L"E  일어나기" },
+            std::pair{ &build_prompt_, L"B  건물 배치" },
+            std::pair{ &build_controls_, L"클릭 설치   Q/E 회전   R 모델 변경   X 철거   B 종료" },
+            std::pair{ &demolish_controls_, L"클릭 철거   X 배치로   B 종료" } })
         {
             auto label = ui_assets.CreateUiText(L"Segoe UI", 20, caption);
             if (!label) return std::unexpected(label.error());
@@ -94,7 +100,8 @@ public:
             }
             else
             {
-                if (ui_input.focused &&
+                buildings_.HandleKeys(active_name_, ui_input);
+                if (!buildings_.Active() && ui_input.focused &&
                     std::ranges::contains(ui_input.events, UiEventType::Interact, &UiEvent::type))
                     Interact();
                 if (!transition_.Active())
@@ -120,7 +127,14 @@ public:
         const auto eye = perspective
             ? glm::vec4(glm::vec3(active_->room_camera ? glm::inverse(view)[3] : camera.GetWorldMatrix()[3]), 1.0f)
             : glm::vec4(view[0][2], view[1][2], view[2][2], 0.0f);
-        GameFrame frame{ projection * view, scene.CollectRenderItems(), eye };
+        const glm::mat4 view_projection = projection * view;
+        std::optional<PlacementPreview> building_preview;
+        if (!was_paused && !menu_.Paused() && !transition_.Active() && buildings_.Available(active_name_))
+            building_preview = buildings_.Update(scene, view_projection, ui_input, active_->tino->GetLocalTransform().position);
+        else
+            buildings_.CancelClick();
+        GameFrame frame{ view_projection, scene.CollectRenderItems(), eye };
+        frame.placement_preview = std::move(building_preview);
         if (active_->room)
         {
             const auto light = glm::normalize(glm::vec3{ .34f, 1.0f, .52f });
@@ -147,12 +161,16 @@ public:
         frame.ui = menu_.Draw(ui_input.window);
         if (!menu_.Paused() && !transition_.Active())
         {
-            if (active_->tino->UsingSeat())
+            if (buildings_.Active())
+                DrawInteractionPrompt(frame.ui, buildings_.Demolishing() ? demolish_controls_ : build_controls_);
+            else if (active_->tino->UsingSeat())
                 DrawInteractionPrompt(frame.ui, stand_prompt_);
             else if (const auto* door = NearbyDoor())
                 DrawInteractionPrompt(frame.ui, door == failed_door_ ? door_error_ : door_prompt_);
             else if (NearbySeat())
                 DrawInteractionPrompt(frame.ui, sit_prompt_);
+            else if (buildings_.Available(active_name_))
+                DrawInteractionPrompt(frame.ui, build_prompt_);
         }
         if (const float opacity = transition_.Opacity(); opacity > 0)
             frame.ui.quads.push_back({ { 0, 0, ui_input.window.width, ui_input.window.height }, { 0, 0, 0, opacity } });
@@ -161,6 +179,7 @@ public:
     }
     void Shutdown() override
     {
+        buildings_ = {};
         active_ = nullptr;
         scenes_.clear();
         tino_mesh_ = {};
@@ -345,6 +364,8 @@ private:
     const scene_links::Door* failed_door_ = nullptr;
     UiTextureHandle door_prompt_, door_error_;
     UiTextureHandle sit_prompt_, stand_prompt_;
+    UiTextureHandle build_prompt_, build_controls_, demolish_controls_;
+    BuildingPlacement buildings_;
     CampusMenu menu_;
     std::string error_;
     double elapsed_in_day_ = 0.0;

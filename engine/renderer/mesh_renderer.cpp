@@ -153,7 +153,7 @@ std::expected<void, const char*> Renderer::InitializeMeshRendering()
         uniform("uAlphaCutoff"), uniform("uHasNormals"), uniform("uHasBaseTexture"),
         uniform("uHasMetallicRoughnessTexture"), uniform("uLightViewProjection"),
         uniform("uDirectionToLight"), uniform("uShadowsEnabled"),
-        uniform("uSkyAmbient"), uniform("uGroundAmbient"), pose(program_) };
+        uniform("uSkyAmbient"), uniform("uGroundAmbient"), uniform("uPlacementTint"), pose(program_) };
     glUseProgram(program_);
     glUniform1i(uniform("uBaseTexture"), 0);
     glUniform1i(uniform("uMetallicRoughnessTexture"), 1);

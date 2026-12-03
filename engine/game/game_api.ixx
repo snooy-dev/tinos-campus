@@ -4,7 +4,17 @@ export import Input;
 export import GameUi;
 export import MeshResource;
 
-export inline constexpr unsigned kGameApiVersion = 11;
+export inline constexpr unsigned kGameApiVersion = 13;
+
+export enum class PlacementPreviewState { Allowed, Blocked, Demolish };
+
+export struct PlacementPreview
+{
+    MeshDraw footprint;
+    MeshDraw footprint_border;
+    MeshDraw frame;
+    PlacementPreviewState state;
+};
 
 export struct SkyAtmosphere
 {
@@ -32,6 +42,7 @@ export struct GameFrame
     UiFrame ui;
     bool gameplay_paused = false;
     SkyAtmosphere sky_atmosphere;
+    std::optional<PlacementPreview> placement_preview;
 };
 
 // Borrowed on the main thread until Shutdown returns; no work may be submitted during shutdown.

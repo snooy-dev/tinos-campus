@@ -109,6 +109,8 @@
     <None Include="game.def" />
     <ClInclude Include="sun_cycle.hpp" />
     <ClInclude Include="scene_links.hpp" />
+    <ClInclude Include="building_catalog.hpp" />
+    <ClInclude Include="building_placement.hpp" />
     <ClInclude Include="scene_transition.hpp" />
     <ClInclude Include="room_camera.hpp" />
     <ClInclude Include="library_seating.hpp" />

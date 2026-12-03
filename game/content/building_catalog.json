@@ -1,0 +1,13 @@
+{
+  "scene": "start.json",
+  "ground_y": 0,
+  "limits": [-7, -13, 11, 6],
+  "blocked": [
+    [-2.5, -8.3, 6.5, -2.8],
+    [0.72, -2.8, 3.28, 2.05]
+  ],
+  "buildings": [
+    { "glb": "buildings/kiosk.glb", "scale": 1.0 },
+    { "glb": "buildings/storehouse.glb", "scale": 1.0 }
+  ]
+}

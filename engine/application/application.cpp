@@ -134,6 +134,18 @@ std::expected<void, const char*> Application::Initialize(bool enable_game_ui)
                 case GLFW_KEY_DOWN:
                     app.ui_events_.push_back({ UiEventType::OrbitDown });
                     break;
+                case GLFW_KEY_B:
+                    app.ui_events_.push_back({ UiEventType::BuildMode });
+                    break;
+                case GLFW_KEY_Q:
+                    app.ui_events_.push_back({ UiEventType::RotateLeft });
+                    break;
+                case GLFW_KEY_R:
+                    app.ui_events_.push_back({ UiEventType::NextBuilding });
+                    break;
+                case GLFW_KEY_X:
+                    app.ui_events_.push_back({ UiEventType::DemolishMode });
+                    break;
                 }
             });
         glfwSetScrollCallback(window_, [](GLFWwindow* window, double, double y)

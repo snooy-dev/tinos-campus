@@ -89,7 +89,7 @@ public:
 export enum class UiEventType
 {
     Press, Release, Next, Previous, Activate, Escape, Cancel, Interact,
-    OrbitLeft, OrbitRight, OrbitUp, OrbitDown
+    OrbitLeft, OrbitRight, OrbitUp, OrbitDown, BuildMode, RotateLeft, NextBuilding, DemolishMode
 };
 export struct UiEvent { UiEventType type; UiPoint cursor{}; };
 
@@ -184,6 +184,10 @@ public:
             case UiEventType::OrbitRight:
             case UiEventType::OrbitUp:
             case UiEventType::OrbitDown:
+            case UiEventType::BuildMode:
+            case UiEventType::RotateLeft:
+            case UiEventType::NextBuilding:
+            case UiEventType::DemolishMode:
                 break;
             }
         }
