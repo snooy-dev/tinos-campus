@@ -85,8 +85,7 @@ void Engine::Run()
         if (!gameplay_paused && !frame.gameplay_paused)
             Simulate(delta_seconds);
         gameplay_paused = frame.gameplay_paused;
-        renderer_.SubmitFrame(MakeRenderFrame(state.framebuffer_width, state.framebuffer_height,
-            std::move(frame)));
+        renderer_.SubmitFrame({ state.framebuffer_width, state.framebuffer_height, std::move(frame.render) });
     }
 
     Shutdown();

@@ -4,7 +4,7 @@ export import Input;
 export import GameUi;
 export import MeshResource;
 
-export inline constexpr unsigned kGameApiVersion = 18;
+export inline constexpr unsigned kGameApiVersion = 19;
 
 export struct SpotLight
 {
@@ -16,14 +16,13 @@ export struct SpotLight
     std::optional<std::size_t> fixture_draw;
 };
 
-export enum class PlacementPreviewState { Allowed, Blocked, Demolish };
-
 export struct PlacementPreview
 {
     MeshDraw footprint;
     MeshDraw footprint_border;
     MeshDraw frame;
-    PlacementPreviewState state;
+    glm::vec3 ground_color;
+    glm::vec3 line_color;
 };
 
 export struct SkyAtmosphere
@@ -67,7 +66,7 @@ static_assert(WorldCurve{ {}, {}, 4, .0625f, 8 }.Drop(4) == 0.0f);
 static_assert(WorldCurve{ {}, {}, 4, .0625f, 8 }.Drop(8) == 1.0f);
 static_assert(WorldCurve{ {}, {}, 4, .0625f, 8 }.Drop(16) == 8.0f);
 
-export struct GameFrame
+export struct RenderData
 {
     glm::mat4 view_projection{ 1.0f };
     std::vector<MeshDraw> meshes;
@@ -83,12 +82,17 @@ export struct GameFrame
     glm::vec3 zenith_color{ 0.10f, 0.32f, 0.65f };
     bool sky_enabled = false;
     UiFrame ui;
-    bool gameplay_paused = false;
     SkyAtmosphere sky_atmosphere;
     std::optional<PlacementPreview> placement_preview;
     std::optional<SpotLight> spot_light;
     VolumetricFog fog;
     WorldCurve world_curve;
+};
+
+export struct GameFrame
+{
+    RenderData render;
+    bool gameplay_paused = false;
 };
 
 // Borrowed on the main thread until Shutdown returns; no work may be submitted during shutdown.

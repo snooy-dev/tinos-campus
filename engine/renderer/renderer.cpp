@@ -149,7 +149,7 @@ void Renderer::BindWorldCurve(const CurveLocations& locations, const WorldCurve&
 }
 
 void Renderer::RenderShadowMap(const ShadowMap& map, const glm::mat4& light_view_projection,
-    const RenderFrame& frame, std::optional<std::size_t> fixture_draw)
+    const RenderData& frame, std::optional<std::size_t> fixture_draw)
 {
     glBindFramebuffer(GL_FRAMEBUFFER, map.framebuffer);
     glViewport(0, 0, kShadowSize, kShadowSize);
@@ -192,7 +192,7 @@ void Renderer::RenderShadowMap(const ShadowMap& map, const glm::mat4& light_view
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void Renderer::RenderSky(const RenderFrame& frame)
+void Renderer::RenderSky(const RenderData& frame)
 {
     glActiveTexture(GL_TEXTURE4);
     glBindTexture(GL_TEXTURE_2D, sky_cloud_texture_);
@@ -217,12 +217,15 @@ void Renderer::RenderSky(const RenderFrame& frame)
     glDepthFunc(GL_LESS);
 }
 
-void Renderer::Render(const RenderFrame& frame)
+void Renderer::Render(const RenderFrame& submission)
 {
     assert(std::this_thread::get_id() != owner_thread_);
     CollectUnusedMeshes();
-    if (frame.framebuffer_width == 0 || frame.framebuffer_height == 0)
+    const auto width = submission.framebuffer_width;
+    const auto height = submission.framebuffer_height;
+    if (width == 0 || height == 0)
         return;
+    const auto& frame = submission.data;
 
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, 0);
@@ -251,8 +254,7 @@ void Renderer::Render(const RenderFrame& frame)
     glBindTexture(GL_TEXTURE_2D, sun_shadow_.depth);
     glActiveTexture(GL_TEXTURE6);
     glBindTexture(GL_TEXTURE_2D, spot_shadow_.depth);
-    const auto area = frame.viewport.value_or(RenderViewport{
-        0, 0, frame.framebuffer_width, frame.framebuffer_height });
+    const auto area = submission.viewport.value_or(RenderViewport{ 0, 0, width, height });
     const bool fog_active = frame.fog.density > 0.0f && BeginFogScene(area);
     glViewport(fog_active ? 0 : area.x, fog_active ? 0 : area.y, area.width, area.height);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -282,22 +284,8 @@ void Renderer::Render(const RenderFrame& frame)
 
     if (const auto& preview = frame.placement_preview)
     {
-        glm::vec3 ground, lines;
-        switch (preview->state)
-        {
-        case PlacementPreviewState::Allowed:
-            ground = { .04f, .72f, .42f };
-            lines = { .95f, .98f, 1.0f };
-            break;
-        case PlacementPreviewState::Blocked:
-            ground = { .74f, .026f, .022f };
-            lines = { 1.0f, .32f, .26f };
-            break;
-        case PlacementPreviewState::Demolish:
-            ground = { .88f, .20f, .03f };
-            lines = { 1.0f, .48f, .13f };
-            break;
-        }
+        const auto& ground = preview->ground_color;
+        const auto& lines = preview->line_color;
         glEnable(GL_BLEND);
         glBlendEquation(GL_FUNC_ADD);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -321,9 +309,9 @@ void Renderer::Render(const RenderFrame& frame)
     glBindVertexArray(0);
     if (fog_active)
         RenderFog(frame, area, spot_view_projection, spot_light);
-    RenderUi(frame);
-    if (frame.draw_overlay)
-        frame.draw_overlay();
+    RenderUi(frame.ui, width, height);
+    if (submission.draw_overlay)
+        submission.draw_overlay();
     application_->Present();
 }
 

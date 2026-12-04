@@ -3,6 +3,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
+#include "scene_features.hpp"
 import std;
 import Level;
 import GameApi;
@@ -10,6 +11,87 @@ import GameApi;
 namespace
 {
 namespace fs = std::filesystem;
+
+constexpr std::string_view level_fixture = R"json({
+  "schema_version": 1,
+  "active_camera": "view-camera",
+  "objects": [
+    {
+      "id": "triangle",
+      "type": "mesh_component",
+      "owner": "triangle-actor",
+      "parent": "triangle-root",
+      "slot": null,
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation": [1, 0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      "properties": {
+        "color": [0.2, 0.7, 1],
+        "asset": "삼각형.glb"
+      }
+    },
+    {
+      "id": "view-camera",
+      "type": "camera_component",
+      "owner": "view",
+      "parent": null,
+      "slot": "primary_camera",
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation": [1, 0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      "properties": {
+        "mode": "perspective",
+        "fov_y_radians": 1.0471976,
+        "near_plane": 0.1,
+        "far_plane": 100
+      }
+    },
+    {
+      "id": "triangle-root",
+      "type": "actor_component",
+      "owner": "triangle-actor",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation": [1, 0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      "properties": {}
+    },
+    {
+      "id": "view",
+      "type": "camera_actor",
+      "owner": null,
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [0, 0, 3],
+        "rotation": [1, 0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      "properties": {}
+    },
+    {
+      "id": "triangle-actor",
+      "type": "actor",
+      "owner": null,
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation": [1, 0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      "properties": {}
+    }
+  ]
+}
+)json";
 
 void Check(bool condition, std::string_view message)
 {
@@ -85,7 +167,7 @@ GameObject* Find(Scene& scene, std::string_view id)
 int main()
 {
     const auto content = Require(Level::ExecutableContentRoot());
-    const auto source = Read(content / L"start.json");
+    const std::string source(level_fixture);
     const auto temp = fs::temp_directory_path() /
         std::format(L"tinos-level-{}-{}", GetCurrentProcessId(),
             std::chrono::steady_clock::now().time_since_epoch().count());
@@ -96,6 +178,23 @@ int main()
         const fs::path& path;
         ~Cleanup() { std::error_code ignored; fs::remove_all(path, ignored); }
     } cleanup{ temp };
+    Check(Require(scene_features::Read(temp)).empty(), "legacy content can omit scene features");
+    const std::string configuration = R"json({"scenes":[
+        {"scene":"second_room.json","seats":[{"approach":[1,0,2],"position":[1,0.5,2],"yaw_degrees":90}],"lamp":null},
+        {"scene":"yard.json","seats":[],"lamp":[3,0,1]}
+    ]})json";
+    const auto features_path = temp / L"scene_features.json";
+    Write(features_path, configuration);
+    const auto features = Require(scene_features::Read(temp));
+    const auto room = std::ranges::find(features, "second_room.json", &scene_features::Features::scene);
+    Check(room != features.end() && room->seats.size() == 1 && room->seats.front().yaw_degrees == 90.0f,
+        "seating follows the configured scene name");
+    const auto yard = std::ranges::find(features, "yard.json", &scene_features::Features::scene);
+    Check(yard != features.end() && yard->lamp == scene_links::Position{ 3, 0, 1 },
+        "lamp follows the configured scene name and position");
+    Write(features_path, Change(configuration, "yard.json", "second_room.json"));
+    Check(!scene_features::Read(temp), "reject duplicate scene feature entries");
+
     const auto path = temp / L"level.json";
     Write(path, source);
 

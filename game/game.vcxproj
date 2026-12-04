@@ -115,7 +115,8 @@
     <ClInclude Include="building_placement.hpp" />
     <ClInclude Include="scene_transition.hpp" />
     <ClInclude Include="room_camera.hpp" />
-    <ClInclude Include="library_seating.hpp" />
+    <ClInclude Include="content_json.hpp" />
+    <ClInclude Include="scene_features.hpp" />
   </ItemGroup>
   <ItemGroup>
     <LevelContent Include="content\**\*" />

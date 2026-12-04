@@ -32,23 +32,18 @@ struct Catalog
 
 inline std::expected<Catalog, std::string> Read(const std::filesystem::path& root)
 {
-    const auto file = root / "building_catalog.json";
-    std::error_code error;
-    const auto size = std::filesystem::file_size(file, error);
-    if (error == std::errc::no_such_file_or_directory) return Catalog{};
-    if (error || size > 64 * 1024) return std::unexpected("Cannot read building_catalog.json.");
-    std::string bytes(static_cast<std::size_t>(size), '\0');
-    if (!std::ifstream(file, std::ios::binary).read(bytes.data(), static_cast<std::streamsize>(size)))
-        return std::unexpected("Cannot read building_catalog.json.");
-    auto result = level_json::Read<Catalog>(bytes);
-    if (!result) return std::unexpected(result.error().message);
+    auto result = content_json::ReadOptional<Catalog>(root, "building_catalog.json");
+    if (!result) return std::unexpected(std::move(result.error()));
+    if (!*result) return Catalog{};
+
+    auto& catalog = **result;
     const auto is_rectangle = [](const auto& rect) { return rect[0] < rect[2] && rect[1] < rect[3]; };
-    if (result->scene.empty() || !is_rectangle(result->limits) ||
-        !std::ranges::all_of(result->blocked, is_rectangle) ||
-        !std::ranges::all_of(result->buildings, [](const Asset& asset) {
+    if (catalog.scene.empty() || !is_rectangle(catalog.limits) ||
+        !std::ranges::all_of(catalog.blocked, is_rectangle) ||
+        !std::ranges::all_of(catalog.buildings, [](const Asset& asset) {
             return !asset.glb.empty() && std::isfinite(asset.scale) && asset.scale > 0;
         }))
         return std::unexpected("Invalid building catalog settings.");
-    return std::move(*result);
+    return std::move(catalog);
 }
 }

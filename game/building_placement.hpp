@@ -9,7 +9,7 @@ public:
         auto catalog = building_catalog::Read(root);
         if (!catalog)
         {
-            std::println(stderr, "Building placement: {}", catalog.error());
+            LOG(Error, "Building placement: {}", catalog.error());
             return;
         }
         catalog_ = std::move(*catalog);
@@ -24,19 +24,19 @@ public:
             if (error || asset_path.has_root_path() || relative.empty() || *relative.begin() == ".." ||
                 file.extension() != ".glb")
             {
-                std::println(stderr, "Invalid building GLB path: {}", entry.glb);
+                LOG(Error, "Invalid building GLB path: {}", entry.glb);
                 continue;
             }
             auto mesh = services.LoadMeshAsync(file);
             if (const auto ready = mesh.Wait(); !ready)
             {
-                std::println(stderr, "Building '{}': {}", entry.glb, ready.error());
+                LOG(Error, "Building '{}': {}", entry.glb, ready.error());
                 continue;
             }
             const auto data = mesh.Data();
             if (!data->skins.empty())
             {
-                std::println(stderr, "Building '{}' needs a static mesh.", entry.glb);
+                LOG(Error, "Building '{}' needs a static mesh.", entry.glb);
                 continue;
             }
             glm::vec3 low{ std::numeric_limits<float>::infinity() };
@@ -54,7 +54,7 @@ public:
             if (!std::isfinite(size.x) || !std::isfinite(size.y) || !std::isfinite(size.z) ||
                 size.x <= 0 || size.z <= 0)
             {
-                std::println(stderr, "Building '{}' has invalid bounds.", entry.glb);
+                LOG(Error, "Building '{}' has invalid bounds.", entry.glb);
                 continue;
             }
             assets_.push_back({ entry, std::move(mesh), MakeFrame(*data),
@@ -154,13 +154,14 @@ public:
         {
             const auto target = FindTarget(*ray, curve);
             if (target == placed_.end()) return {};
-            return Preview(target->placement, assets_[target->asset], PlacementPreviewState::Demolish);
+            return Preview(target->placement, assets_[target->asset], { .88f, .20f, .03f }, { 1.0f, .48f, .13f });
         }
         const auto candidate = Project(*ray, curve);
         if (!candidate) return {};
-        const auto state = CanPlace(candidate->rect, player)
-            ? PlacementPreviewState::Allowed : PlacementPreviewState::Blocked;
-        return Preview(*candidate, assets_[selected_], state);
+        const auto& asset = assets_[selected_];
+        if (CanPlace(candidate->rect, player))
+            return Preview(*candidate, asset, { .04f, .72f, .42f }, { .95f, .98f, 1.0f });
+        return Preview(*candidate, asset, { .74f, .026f, .022f }, { 1.0f, .32f, .26f });
     }
 
 private:
@@ -354,7 +355,8 @@ private:
         return nearest;
     }
 
-    [[nodiscard]] PlacementPreview Preview(const Placement& placement, const Asset& asset, PlacementPreviewState state) const
+    [[nodiscard]] PlacementPreview Preview(const Placement& placement, const Asset& asset,
+        const glm::vec3& ground, const glm::vec3& lines) const
     {
         const auto& rect = placement.rect;
         Transform pad;
@@ -363,7 +365,7 @@ private:
         pad.scale = { rect[2] - rect[0], 1, rect[3] - rect[1] };
         const auto pad_world = pad.ToMatrix();
         return { { pad_, pad_world }, { pad_border_, pad_world },
-            { asset.frame, placement.transform.ToMatrix() }, state };
+            { asset.frame, placement.transform.ToMatrix() }, ground, lines };
     }
 
     building_catalog::Catalog catalog_;

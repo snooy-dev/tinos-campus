@@ -19,7 +19,7 @@ static_assert(kDaySeconds == 300.0 && GameHour(0.0) == 8.0 && GameHour(60.0) == 
     GameHour(120.0) == 18.0 && GameHour(180.0) == 22.0 && GameHour(240.0) == 5.0 &&
     GameHour(90.0) == 15.0 && GameHour(270.0) == 6.5);
 
-inline void ApplySunCycle(GameFrame& frame, double hour, glm::vec3 shadow_center)
+inline void ApplySunCycle(RenderData& frame, double hour, glm::vec3 shadow_center)
 {
     struct Palette
     {
