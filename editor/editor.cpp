@@ -388,7 +388,7 @@ std::expected<void, std::string> Run()
             else
             {
                 const auto started = preview.emplace().StartPreview(std::move(*snapshot),
-                    doc.root, services, ui_assets);
+                    doc.root, doc.file, services, ui_assets);
                 if (started)
                 {
                     navigating = false;

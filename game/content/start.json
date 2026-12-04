@@ -3,10 +3,10 @@
   "active_camera": "view-camera",
   "objects": [
     {
-      "id": "triangle",
+      "id": "environment-mesh",
       "type": "mesh_component",
-      "owner": "triangle-actor",
-      "parent": "triangle-root",
+      "owner": "environment",
+      "parent": null,
       "slot": null,
       "transform": {
         "position": [
@@ -27,12 +27,12 @@
         ]
       },
       "properties": {
+        "asset": "library/library_entrance.glb",
         "color": [
-          0.2,
-          0.7,
+          1,
+          1,
           1
-        ],
-        "asset": "삼각형.glb"
+        ]
       }
     },
     {
@@ -67,32 +67,6 @@
       }
     },
     {
-      "id": "triangle-root",
-      "type": "actor_component",
-      "owner": "triangle-actor",
-      "parent": null,
-      "slot": null,
-      "transform": {
-        "position": [
-          0,
-          0,
-          0
-        ],
-        "rotation": [
-          1,
-          0,
-          0,
-          0
-        ],
-        "scale": [
-          1,
-          1,
-          1
-        ]
-      },
-      "properties": {}
-    },
-    {
       "id": "view",
       "type": "camera_actor",
       "owner": null,
@@ -100,15 +74,15 @@
       "slot": null,
       "transform": {
         "position": [
-          0,
-          0,
-          3
+          9,
+          6,
+          9
         ],
         "rotation": [
-          1,
-          0,
-          0,
-          0
+          0.943,
+          -0.211,
+          0.247,
+          0.055
         ],
         "scale": [
           1,
@@ -119,7 +93,7 @@
       "properties": {}
     },
     {
-      "id": "triangle-actor",
+      "id": "environment",
       "type": "actor",
       "owner": null,
       "parent": null,

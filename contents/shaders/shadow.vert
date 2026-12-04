@@ -1,4 +1,5 @@
 #version 330 core
+#include "world_curve.glsl"
 
 layout(location = 0) in vec3 aPosition;
 layout(location = 2) in vec2 aTexCoord;
@@ -34,5 +35,7 @@ void main()
         position += weight * texelFetch(uMorphDeltas, texel).xyz;
     }
     vTexCoord = aTexCoord;
-    gl_Position = uLightViewProjection * uModel * SkinMatrix() * vec4(position, 1.0);
+    vec4 world = uModel * SkinMatrix() * vec4(position, 1.0);
+    world.y -= curveDrop(world.xyz);
+    gl_Position = uLightViewProjection * world;
 }

@@ -4,7 +4,68 @@ export import Input;
 export import GameUi;
 export import MeshResource;
 
-export inline constexpr unsigned kGameApiVersion = 9;
+export inline constexpr unsigned kGameApiVersion = 17;
+
+export struct SpotLight
+{
+    glm::vec3 position;
+    glm::vec3 direction;
+    glm::vec3 radiance;
+    float range;
+    float outer_cosine, inner_cosine;
+    std::optional<std::size_t> fixture_draw;
+};
+
+export enum class PlacementPreviewState { Allowed, Blocked, Demolish };
+
+export struct PlacementPreview
+{
+    MeshDraw footprint;
+    MeshDraw footprint_border;
+    MeshDraw frame;
+    PlacementPreviewState state;
+};
+
+export struct SkyAtmosphere
+{
+    glm::vec3 middle_color{ 0.30f, 0.52f, 0.71f };
+    glm::vec3 cloud_shade{ 0.64f, 0.65f, 0.69f };
+    glm::vec3 cloud_light{ 0.95f, 0.95f, 0.95f };
+    float cloud_offset = 0.0f;
+};
+
+export struct VolumetricFog
+{
+    float density = 0.0f;
+    float time = 0.0f;
+};
+
+export struct WorldCurve
+{
+    glm::vec2 origin{ 0 }, forward{ 0 };
+    float start = 0.0f, strength = 0.0f, max_bend_distance = 0.0f;
+
+    [[nodiscard]] float Along(glm::vec3 point) const
+    {
+        return glm::dot(glm::vec2(point.x, point.z) - origin, forward);
+    }
+
+    [[nodiscard]] constexpr float Drop(float along) const
+    {
+        const float distance = std::max(along - start, 0.0f);
+        const float bend = std::min(distance, max_bend_distance);
+        return strength * bend * (2.0f * distance - bend);
+    }
+
+    [[nodiscard]] constexpr float Slope(float along) const
+    {
+        return 2.0f * strength * std::clamp(along - start, 0.0f, max_bend_distance);
+    }
+};
+
+static_assert(WorldCurve{ {}, {}, 4, .0625f, 8 }.Drop(4) == 0.0f);
+static_assert(WorldCurve{ {}, {}, 4, .0625f, 8 }.Drop(8) == 1.0f);
+static_assert(WorldCurve{ {}, {}, 4, .0625f, 8 }.Drop(16) == 8.0f);
 
 export struct GameFrame
 {
@@ -23,6 +84,11 @@ export struct GameFrame
     bool sky_enabled = false;
     UiFrame ui;
     bool gameplay_paused = false;
+    SkyAtmosphere sky_atmosphere;
+    std::optional<PlacementPreview> placement_preview;
+    std::optional<SpotLight> spot_light;
+    VolumetricFog fog;
+    WorldCurve world_curve;
 };
 
 // Borrowed on the main thread until Shutdown returns; no work may be submitted during shutdown.

@@ -107,6 +107,15 @@
     <ClCompile Include="tests\level_tests.cpp" Condition="'$(LevelTests)' == 'true'" />
     <ClCompile Include="..\engine\assets\mesh_resource.cpp" Condition="'$(LevelTests)' == 'true'" />
     <None Include="game.def" />
+    <ClInclude Include="sun_cycle.hpp" />
+    <ClInclude Include="fog_weather.hpp" />
+    <ClInclude Include="street_lamp.hpp" />
+    <ClInclude Include="scene_links.hpp" />
+    <ClInclude Include="building_catalog.hpp" />
+    <ClInclude Include="building_placement.hpp" />
+    <ClInclude Include="scene_transition.hpp" />
+    <ClInclude Include="room_camera.hpp" />
+    <ClInclude Include="library_seating.hpp" />
   </ItemGroup>
   <ItemGroup>
     <LevelContent Include="content\**\*" />

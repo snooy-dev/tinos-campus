@@ -360,6 +360,15 @@ std::expected<std::shared_ptr<const MeshData>, std::string> MeshLoading::Parse(s
                         surface.double_sided = material->double_sided;
                         if (material->alpha_mode == cgltf_alpha_mode_mask)
                             surface.alpha_cutoff = material->alpha_cutoff;
+                        const auto& emission = material->emissive_factor;
+                        if (!std::ranges::all_of(emission, [](float x) { return std::isfinite(x) && x >= 0; }))
+                            return std::unexpected("Invalid GLB emissive factor.");
+                        surface.emissive = { emission[0], emission[1], emission[2] };
+                        if (!texcoords && material->emissive_texture.texture)
+                            return std::unexpected("Emissive GLB texture requires UV coordinates.");
+                        if (auto loaded = read_texture(material->emissive_texture, true,
+                            surface.emissive_texture); !loaded)
+                            return std::unexpected(std::move(loaded.error()));
                         // shortcut: blend materials render opaque until a sorted transparent pass exists.
                         if (material->has_pbr_metallic_roughness)
                         {

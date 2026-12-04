@@ -7,6 +7,7 @@ module;
 module Renderer;
 import <GL/glew.h>;
 import <cassert>;
+import ImageResource;
 
 namespace
 {
@@ -38,17 +39,30 @@ unsigned Compile(unsigned type, const char* source)
     return shader;
 }
 
+std::optional<std::string> ReadShader(const std::filesystem::path& path)
+{
+    const auto bytes = MeshLoading::Read(path);
+    if (!bytes || bytes->empty()) return {};
+    std::string source(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+    constexpr std::string_view include = "#include \"world_curve.glsl\"";
+    if (const auto offset = source.find(include); offset != std::string::npos)
+    {
+        const auto curve = MeshLoading::Read(path.parent_path() / "world_curve.glsl");
+        if (!curve || curve->empty()) return {};
+        source.replace(offset, include.size(), reinterpret_cast<const char*>(curve->data()), curve->size());
+    }
+    return source;
+}
+
 std::expected<unsigned, const char*> LoadProgram(const std::filesystem::path& vertex_path,
     const std::filesystem::path& fragment_path)
 {
-    auto vertex = MeshLoading::Read(vertex_path);
-    auto fragment = MeshLoading::Read(fragment_path);
+    const auto vertex = ReadShader(vertex_path);
+    const auto fragment = ReadShader(fragment_path);
     if (!vertex || !fragment)
         return std::unexpected("Cannot read shader files beside the executable.");
-    vertex->push_back(std::byte{});
-    fragment->push_back(std::byte{});
-    const auto vs = Compile(GL_VERTEX_SHADER, reinterpret_cast<const char*>(vertex->data()));
-    const auto fs = Compile(GL_FRAGMENT_SHADER, reinterpret_cast<const char*>(fragment->data()));
+    const auto vs = Compile(GL_VERTEX_SHADER, vertex->c_str());
+    const auto fs = Compile(GL_FRAGMENT_SHADER, fragment->c_str());
     if (!vs || !fs)
     {
         if (vs) glDeleteShader(vs);
@@ -126,6 +140,37 @@ MeshHandle Renderer::LoadMeshAsync(std::filesystem::path path)
     return MeshHandle(state);
 }
 
+bool Renderer::InitializeShadowMap(ShadowMap& map)
+{
+    glGenTextures(1, &map.depth);
+    glBindTexture(GL_TEXTURE_2D, map.depth);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, kShadowSize, kShadowSize,
+        0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+    const float border[] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
+    glGenFramebuffers(1, &map.framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, map.framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, map.depth, 0);
+    glDrawBuffer(GL_NONE);
+    glReadBuffer(GL_NONE);
+    const bool complete = map.framebuffer && map.depth &&
+        glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return complete;
+}
+
+Renderer::CurveLocations Renderer::FindCurveLocations(unsigned program)
+{
+    return { glGetUniformLocation(program, "uCurveAxis"), glGetUniformLocation(program, "uCurveProfile") };
+}
+
 std::expected<void, const char*> Renderer::InitializeMeshRendering()
 {
     std::wstring executable(32768, L'\0');
@@ -152,8 +197,14 @@ std::expected<void, const char*> Renderer::InitializeMeshRendering()
         uniform("uAlphaCutoff"), uniform("uHasNormals"), uniform("uHasBaseTexture"),
         uniform("uHasMetallicRoughnessTexture"), uniform("uLightViewProjection"),
         uniform("uDirectionToLight"), uniform("uShadowsEnabled"),
-        uniform("uSkyAmbient"), uniform("uGroundAmbient"), pose(program_) };
+        uniform("uSkyAmbient"), uniform("uGroundAmbient"), uniform("uPlacementTint"),
+        uniform("uSpotPosition"), uniform("uSpotDirection"), uniform("uSpotRadiance"),
+        uniform("uSpotRange"), uniform("uSpotCone"), uniform("uSpotViewProjection"),
+        uniform("uEmissive"), uniform("uHasEmissiveTexture"),
+        pose(program_), FindCurveLocations(program_) };
     glUseProgram(program_);
+    glUniform1i(uniform("uEmissiveTexture"), 5);
+    glUniform1i(uniform("uSpotShadowMap"), 6);
     glUniform1i(uniform("uBaseTexture"), 0);
     glUniform1i(uniform("uMetallicRoughnessTexture"), 1);
     glUniform1i(uniform("uShadowMap"), 2);
@@ -162,39 +213,51 @@ std::expected<void, const char*> Renderer::InitializeMeshRendering()
     const auto shadow_uniform = [this](const char* name) { return glGetUniformLocation(shadow_program_, name); };
     shadow_uniforms_ = { shadow_uniform("uLightViewProjection"), shadow_uniform("uModel"),
         shadow_uniform("uBaseAlpha"), shadow_uniform("uAlphaCutoff"), shadow_uniform("uHasBaseTexture"),
-        pose(shadow_program_) };
+        pose(shadow_program_), FindCurveLocations(shadow_program_) };
     glUniform1i(shadow_uniform("uBaseTexture"), 0);
     glUniform1i(shadow_uniform("uMorphDeltas"), 3);
 
-    glGenTextures(1, &shadow_depth_);
-    glBindTexture(GL_TEXTURE_2D, shadow_depth_);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, kShadowSize, kShadowSize,
-        0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
-    const float border[] = { 1.0f, 1.0f, 1.0f, 1.0f };
-    glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
-    glGenFramebuffers(1, &shadow_fbo_);
-    glBindFramebuffer(GL_FRAMEBUFFER, shadow_fbo_);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, shadow_depth_, 0);
-    glDrawBuffer(GL_NONE);
-    glReadBuffer(GL_NONE);
-    const bool complete = shadow_fbo_ && shadow_depth_ &&
-        glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    if (!complete)
-        return std::unexpected("Shadow framebuffer creation failed.");
+    if (!InitializeShadowMap(sun_shadow_))
+        return std::unexpected("Sun shadow framebuffer creation failed.");
+    if (!InitializeShadowMap(spot_shadow_))
+        return std::unexpected("Spotlight shadow framebuffer creation failed.");
+
+    auto fog = LoadProgram(shaders / "fog.vert", shaders / "fog.frag");
+    if (!fog) return std::unexpected(fog.error());
+    fog_program_ = *fog;
+    auto composite = LoadProgram(shaders / "fog.vert", shaders / "fog_composite.frag");
+    if (!composite) return std::unexpected(composite.error());
+    fog_composite_program_ = *composite;
+    if (auto initialized = InitializeFogRendering(); !initialized) return initialized;
+
     auto sky = LoadProgram(shaders / "sky.vert", shaders / "sky.frag");
     if (!sky) return std::unexpected(sky.error());
     sky_program_ = *sky;
     sky_uniforms_ = { glGetUniformLocation(sky_program_, "uSkyViewProjection"),
         glGetUniformLocation(sky_program_, "uHorizonColor"),
-        glGetUniformLocation(sky_program_, "uZenithColor") };
+        glGetUniformLocation(sky_program_, "uZenithColor"),
+        glGetUniformLocation(sky_program_, "uMiddleColor"),
+        glGetUniformLocation(sky_program_, "uSunDirection"),
+        glGetUniformLocation(sky_program_, "uCloudShade"),
+        glGetUniformLocation(sky_program_, "uCloudLight"),
+        glGetUniformLocation(sky_program_, "uCloudOffset") };
+    auto clouds = ImageLoading::Read(shaders.parent_path() / "textures" / "sky" / "clouds.png");
+    if (!clouds) return std::unexpected(clouds.error());
+    while (glGetError() != GL_NO_ERROR) {}
+    glGenTextures(1, &sky_cloud_texture_);
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, sky_cloud_texture_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, clouds->width, clouds->height,
+        0, GL_RGBA, GL_UNSIGNED_BYTE, clouds->rgba.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glUseProgram(sky_program_);
+    glUniform1i(glGetUniformLocation(sky_program_, "uCloudTexture"), 4);
+    if (!sky_cloud_texture_ || glGetError() != GL_NO_ERROR)
+        return std::unexpected("Cannot upload sky cloud texture.");
 
     constexpr unsigned longitude_segments = 32, latitude_segments = 16;
     std::vector<glm::vec3> positions;
@@ -378,6 +441,8 @@ void Renderer::CollectUnusedMeshes()
 
 void Renderer::ReleaseMeshRendering()
 {
+    glDeleteTextures(1, &sky_cloud_texture_);
+    sky_cloud_texture_ = 0;
     glDeleteBuffers(1, &sky_indices_);
     glDeleteBuffers(1, &sky_vertices_);
     glDeleteVertexArrays(1, &sky_vao_);
@@ -387,9 +452,13 @@ void Renderer::ReleaseMeshRendering()
     for (auto& [key, resource] : meshes_)
         Release(resource);
     meshes_.clear();
-    glDeleteFramebuffers(1, &shadow_fbo_);
-    glDeleteTextures(1, &shadow_depth_);
+    for (auto* map : { &sun_shadow_, &spot_shadow_ })
+    {
+        glDeleteFramebuffers(1, &map->framebuffer);
+        glDeleteTextures(1, &map->depth);
+        *map = {};
+    }
     if (shadow_program_) glDeleteProgram(shadow_program_);
     if (program_) glDeleteProgram(program_);
-    program_ = shadow_program_ = shadow_fbo_ = shadow_depth_ = 0;
+    program_ = shadow_program_ = 0;
 }

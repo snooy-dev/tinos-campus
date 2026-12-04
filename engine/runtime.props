@@ -6,8 +6,11 @@
     <ClCompile Include="$(MSBuildThisFileDirectory)core\job_system.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)core\job_system.ixx" />
     <ClCompile Include="$(MSBuildThisFileDirectory)assets\mesh_resource.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)assets\image_resource.ixx" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)assets\image_resource.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)renderer\mesh_renderer.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)renderer\renderer.cpp" />
+    <ClCompile Include="$(MSBuildThisFileDirectory)renderer\fog_renderer.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)renderer\ui_renderer.cpp" />
     <ClCompile Include="$(MSBuildThisFileDirectory)renderer\renderer.ixx" />
     <ClCompile Include="$(MSBuildThisFileDirectory)application\application.cpp" />
@@ -19,10 +22,16 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <MeshShaders Include="$(MSBuildThisFileDirectory)..\contents\shaders\pbr.*;$(MSBuildThisFileDirectory)..\contents\shaders\shadow.*;$(MSBuildThisFileDirectory)..\contents\shaders\sky.*;$(MSBuildThisFileDirectory)..\contents\shaders\ui.*" />
+    <MeshShaders Include="$(MSBuildThisFileDirectory)..\contents\shaders\pbr.*;$(MSBuildThisFileDirectory)..\contents\shaders\shadow.*;$(MSBuildThisFileDirectory)..\contents\shaders\sky.*;$(MSBuildThisFileDirectory)..\contents\shaders\fog*;$(MSBuildThisFileDirectory)..\contents\shaders\ui.*;$(MSBuildThisFileDirectory)..\contents\shaders\world_curve.glsl" />
   </ItemGroup>
   <Target Name="CopyMeshShaders" AfterTargets="Build">
     <Copy SourceFiles="@(MeshShaders)" DestinationFolder="$(OutDir)contents\shaders" SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+  <Target Name="CopySkyCloudTexture" AfterTargets="Build">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)..\contents\textures\sky\clouds.png"
+      DestinationFolder="$(OutDir)contents\textures\sky" SkipUnchangedFiles="true">
       <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
     </Copy>
   </Target>
