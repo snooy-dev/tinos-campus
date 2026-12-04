@@ -132,7 +132,6 @@ struct Document
         error.clear();
         selection.clear();
         auto& scene = level.GetScene();
-        scene.UpdateWorldTransforms();
         Transform pose;
         if (const auto* camera = scene.FindActiveCamera())
         {
@@ -354,8 +353,7 @@ std::expected<void, std::string> Run()
                     float(state.framebuffer_width) / state.framebuffer_height,
                     input, app.SampleUiInput());
                 gameplay_paused = frame.gameplay_paused;
-                renderer.SubmitFrame(MakeRenderFrame(state.framebuffer_width,
-                    state.framebuffer_height, std::move(frame))).Wait();
+                renderer.SubmitFrame({ state.framebuffer_width, state.framebuffer_height, std::move(frame.render) }).Wait();
                 continue;
             }
         }
@@ -451,19 +449,16 @@ std::expected<void, std::string> Run()
             int((height - pos.y - available.y) * scale.y),
             std::max(1, int(available.x * scale.x)), std::max(1, int(available.y * scale.y)) };
         auto& scene = doc.level.GetScene();
-        scene.UpdateWorldTransforms();
         const auto& view_camera = camera.GetCameraComponent();
         const auto view = view_camera.GetViewMatrix();
-        RenderFrame frame{ state.framebuffer_width, state.framebuffer_height,
-            view_camera.GetProjectionMatrix(float(viewport.width) / viewport.height) * view,
+        RenderData render{ view_camera.GetProjectionMatrix(float(viewport.width) / viewport.height) * view,
             scene.CollectRenderItems() };
-        frame.camera = view_camera.GetProjectionMode() == ProjectionMode::Perspective
+        render.camera = view_camera.GetProjectionMode() == ProjectionMode::Perspective
             ? glm::vec4(glm::vec3(view_camera.GetWorldMatrix()[3]), 1.0f)
             : glm::vec4(view[0][2], view[1][2], view[2][2], 0.0f);
-        frame.viewport = viewport;
-        frame.draw_overlay = [] { ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); };
         // The next UI frame may reuse every draw list once this submission completes.
-        renderer.SubmitFrame(std::move(frame)).Wait();
+        renderer.SubmitFrame({ state.framebuffer_width, state.framebuffer_height, std::move(render),
+            viewport, [] { ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); } }).Wait();
     }
     if (graphics)
         jobs.SubmitRender([] { ImGui_ImplOpenGL3_Shutdown(); }).Wait();

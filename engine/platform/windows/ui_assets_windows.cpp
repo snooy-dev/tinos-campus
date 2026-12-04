@@ -6,8 +6,7 @@ module;
 #include <Windows.h>
 #include <d2d1.h>
 #include <dwrite.h>
-#include <wincodec.h>
-#include <wrl/client.h>
+#include "../../assets/wic_image.hpp"
 
 module GameUi;
 
@@ -17,60 +16,28 @@ using Microsoft::WRL::ComPtr;
 constexpr UINT kMaxTextureSize = 4096;
 constexpr float kTextScale = 2.0f;
 
-struct Imaging
+std::expected<UiTextureHandle, const char*> MakeTexture(
+    std::expected<wic_image::Pixels<std::byte>, wic_image::Error> pixels, float scale)
 {
-    HRESULT apartment = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    ComPtr<IWICImagingFactory> factory;
-
-    Imaging()
+    using wic_image::Error;
+    if (!pixels)
     {
-        if (SUCCEEDED(apartment) || apartment == RPC_E_CHANGED_MODE)
-            CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                IID_PPV_ARGS(factory.GetAddressOf()));
+        if (pixels.error() == Error::Size)
+            return std::unexpected("UI bitmap dimensions must be within 1–4096 pixels.");
+        if (pixels.error() == Error::Pixels)
+            return std::unexpected("Cannot read UI bitmap pixels.");
+        return std::unexpected("Cannot decode UI PNG image.");
     }
-
-    ~Imaging()
-    {
-        factory.Reset();
-        if (SUCCEEDED(apartment)) CoUninitialize();
-    }
-};
-
-std::expected<UiTextureHandle, const char*> ReadPixels(IWICBitmapSource& source, float scale)
-{
-    UINT width = 0, height = 0;
-    if (FAILED(source.GetSize(&width, &height)) ||
-        !width || !height || width > kMaxTextureSize || height > kMaxTextureSize)
-        return std::unexpected("UI bitmap dimensions must be within 1–4096 pixels.");
-
-    std::vector<std::byte> pixels(width * height * 4);
-    if (FAILED(source.CopyPixels(nullptr, width * 4, static_cast<UINT>(pixels.size()),
-        reinterpret_cast<BYTE*>(pixels.data()))))
-        return std::unexpected("Cannot read UI bitmap pixels.");
-
+    auto& [width, height, bytes] = *pixels;
     return std::make_shared<const UiTexture>(UiSize{ width / scale, height / scale },
-        width, height, std::move(pixels));
+        width, height, std::move(bytes));
 }
 }
 
 std::expected<UiTextureHandle, const char*> UiAssets::LoadUiImage(const std::filesystem::path& path)
 {
-    Imaging imaging;
-    ComPtr<IWICBitmapDecoder> decoder;
-    ComPtr<IWICBitmapFrameDecode> frame;
-    ComPtr<IWICFormatConverter> converter;
-    GUID format{};
-    if (!imaging.factory ||
-        FAILED(imaging.factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ,
-            WICDecodeMetadataCacheOnDemand, decoder.GetAddressOf())) ||
-        FAILED(decoder->GetContainerFormat(&format)) || format != GUID_ContainerFormatPng ||
-        FAILED(decoder->GetFrame(0, frame.GetAddressOf())) ||
-        FAILED(imaging.factory->CreateFormatConverter(converter.GetAddressOf())) ||
-        FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA,
-            WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
-        return std::unexpected("Cannot decode UI PNG image.");
-
-    return ReadPixels(*converter.Get(), 1.0f);
+    return MakeTexture(wic_image::ReadPng<std::byte>(
+        path.c_str(), GUID_WICPixelFormat32bppPBGRA, kMaxTextureSize, WICDecodeMetadataCacheOnDemand), 1.0f);
 }
 
 std::expected<UiTextureHandle, const char*> UiAssets::CreateUiText(const std::wstring& family,
@@ -81,7 +48,7 @@ std::expected<UiTextureHandle, const char*> UiAssets::CreateUiText(const std::ws
         text.contains(L'\0'))
         return std::unexpected("Invalid single-line UI text, font family or size.");
 
-    Imaging imaging;
+    wic_image::Imaging imaging;
     ComPtr<IDWriteFactory> write;
     ComPtr<IDWriteFontCollection> fonts;
     ComPtr<IDWriteTextFormat> format;
@@ -136,5 +103,5 @@ std::expected<UiTextureHandle, const char*> UiAssets::CreateUiText(const std::ws
     if (FAILED(target->EndDraw()))
         return std::unexpected("Cannot rasterize UI text.");
 
-    return ReadPixels(*bitmap.Get(), kTextScale);
+    return MakeTexture(wic_image::ReadPixels<std::byte>(*bitmap.Get(), kMaxTextureSize), kTextScale);
 }
