@@ -83,16 +83,24 @@ public:
         const auto blueprints = buildings_.BlueprintNames();
         if (auto initialized = pocket_.Initialize(ui_assets, blueprints); !initialized)
             return initialized;
-        for (const auto& [target, caption] : std::array{
-            std::pair{ &door_prompt_, L"E  문 열기" }, std::pair{ &door_error_, L"문을 열 수 없습니다" },
-            std::pair{ &sit_prompt_, L"E  앉기" }, std::pair{ &stand_prompt_, L"E  일어나기" },
-            std::pair{ &build_prompt_, L"B  건물 배치" },
-            std::pair{ &build_controls_, L"클릭 설치   Q/E 회전   R 모델 변경   X 철거   B 종료" },
-            std::pair{ &demolish_controls_, L"클릭 철거   X 배치로   B 종료" } })
+        constexpr std::array labels{
+            std::pair{ L"E", 15.0f }, std::pair{ L"B", 15.0f }, std::pair{ L"!", 16.0f },
+            std::pair{ L"클릭", 14.0f }, std::pair{ L"Q / E", 14.0f },
+            std::pair{ L"R", 15.0f }, std::pair{ L"X", 15.0f },
+            std::pair{ L"문 열기", 19.0f }, std::pair{ L"문을 열 수 없습니다", 19.0f },
+            std::pair{ L"앉기", 19.0f }, std::pair{ L"일어나기", 19.0f },
+            std::pair{ L"건물 배치", 19.0f }, std::pair{ L"건물 철거", 19.0f },
+            std::pair{ L"설치", 16.0f }, std::pair{ L"회전", 16.0f },
+            std::pair{ L"다음 모델", 16.0f }, std::pair{ L"철거 모드", 16.0f },
+            std::pair{ L"철거", 16.0f }, std::pair{ L"배치 모드", 16.0f }, std::pair{ L"종료", 16.0f }
+        };
+        static_assert(labels.size() == static_cast<std::size_t>(HudLabel::Count));
+        for (std::size_t index = 0; index < labels.size(); ++index)
         {
-            auto label = ui_assets.CreateUiText(L"Segoe UI", 20, caption);
-            if (!label) return std::unexpected(label.error());
-            *target = std::move(*label);
+            const auto& [caption, size] = labels[index];
+            auto texture = ui_assets.CreateUiText(L"Segoe UI", size, caption);
+            if (!texture) return std::unexpected(texture.error());
+            hud_labels_[index] = std::move(*texture);
         }
         return menu_.Initialize(ui_assets, content);
     }
@@ -171,17 +179,13 @@ public:
             if (glm::dot(forward, forward) > 0.0001f)
                 world_curve = { { player.x, player.z }, glm::normalize(forward), 4.0f, .035f, 19.0f };
         }
-        std::optional<PlacementPreview> building_preview;
-        const auto over_launcher = [&](UiPoint point) {
-            return pocket_.PointerOverLauncher(ui_input.window, point);
-        };
-        const bool on_launcher = ui_input.pointer_available &&
-            (over_launcher(ui_input.cursor) || std::ranges::any_of(ui_input.events, [&](const UiEvent& event) {
-                return (event.type == UiEventType::Press || event.type == UiEventType::Release) &&
-                    over_launcher(event.cursor);
-            }));
         const bool can_place = buildings_.Available(active_name_);
-        if (!was_paused && !paused && !transition_.Active() && can_place && !on_launcher)
+        std::optional<WorkshopHud> workshop;
+        if (!paused && !transition_.Active() && buildings_.Active() && can_place)
+            workshop = LayoutWorkshop(ui_input.window, buildings_.Demolishing());
+
+        std::optional<PlacementPreview> building_preview;
+        if (!was_paused && workshop && !PlacementPointerBlocked(ui_input, workshop->bounds))
             building_preview = buildings_.Update(scene, view_projection, ui_input, player, world_curve);
         else
             buildings_.CancelClick();
@@ -215,19 +219,25 @@ public:
         }
         if (const auto* features = active_->features; features && features->lamp)
             street_lamp::AddToFrame(frame, lamp_mesh_, ToVector(*features->lamp), hour);
-        frame.ui = pocket_.Open() ? pocket_.Draw(ui_input.window, can_place) : menu_.Draw(ui_input.window);
-        if (!paused && !transition_.Active())
+        if (transition_.Active())
         {
-            pocket_.DrawLauncher(frame.ui);
-            if (buildings_.Active() && can_place)
-                DrawInteractionPrompt(frame.ui, buildings_.Demolishing() ? demolish_controls_ : build_controls_);
-            else if (const auto* prompt = InteractionPrompt(AvailableInteraction()))
-                DrawInteractionPrompt(frame.ui, *prompt);
-            else if (can_place)
-                DrawInteractionPrompt(frame.ui, build_prompt_);
+            frame.ui.window = ui_input.window;
+            auto fade = campus_ui::ink;
+            fade[3] = transition_.Opacity();
+            campus_ui::Fill(frame.ui, { 0, 0, ui_input.window.width, ui_input.window.height }, fade);
         }
-        if (const float opacity = transition_.Opacity(); opacity > 0)
-            frame.ui.quads.push_back({ { 0, 0, ui_input.window.width, ui_input.window.height }, { 0, 0, 0, opacity } });
+        else if (pocket_.Open())
+            frame.ui = pocket_.Draw(ui_input.window, can_place);
+        else
+        {
+            frame.ui = menu_.Draw(ui_input.window);
+            if (!paused)
+                pocket_.DrawLauncher(frame.ui);
+            if (workshop)
+                DrawWorkshop(frame.ui, *workshop);
+            else if (!menu_.Paused())
+                DrawInteractionPrompt(frame.ui);
+        }
         return { std::move(frame), paused || transition_.Active() };
     }
     void Shutdown() override
@@ -374,15 +384,6 @@ private:
         return {};
     }
 
-    const UiTextureHandle* InteractionPrompt(const Interaction& interaction) const
-    {
-        if (std::holds_alternative<Stand>(interaction)) return &stand_prompt_;
-        if (const auto* door = std::get_if<const scene_links::Door*>(&interaction))
-            return *door == failed_door_ ? &door_error_ : &door_prompt_;
-        if (std::holds_alternative<const scene_features::Seat*>(interaction)) return &sit_prompt_;
-        return nullptr;
-    }
-
     void Interact()
     {
         const auto interaction = AvailableInteraction();
@@ -438,13 +439,153 @@ private:
         }
     }
 
-    static void DrawInteractionPrompt(UiFrame& frame, const UiTextureHandle& label)
+    enum class HudLabel
     {
-        const auto size = label->Size();
-        const UiRect box{ (frame.window.width - size.width - 32) / 2,
-            frame.window.height - size.height - 40, size.width + 32, size.height + 16 };
-        frame.quads.push_back({ box, { .07f, .12f, .12f, .92f } });
-        frame.quads.push_back({ { box.x + 16, box.y + 8, size.width, size.height }, { 1, 1, 1, 1 }, label });
+        Interact, Build, Alert, Click, Rotate, Next, SwitchMode,
+        OpenDoor, DoorError, Sit, Stand, BuildMode, DemolishMode,
+        Place, Turn, NextModel, ToDemolish, Demolish, ToBuild, Exit, Count
+    };
+
+    struct HudHint
+    {
+        HudLabel key;
+        HudLabel action;
+    };
+
+    static constexpr std::array kBuildHints{
+        HudHint{ HudLabel::Click, HudLabel::Place }, HudHint{ HudLabel::Rotate, HudLabel::Turn },
+        HudHint{ HudLabel::Next, HudLabel::NextModel }, HudHint{ HudLabel::SwitchMode, HudLabel::ToDemolish },
+        HudHint{ HudLabel::Build, HudLabel::Exit }
+    };
+    static constexpr std::array kDemolishHints{
+        HudHint{ HudLabel::Click, HudLabel::Demolish }, HudHint{ HudLabel::SwitchMode, HudLabel::ToBuild },
+        HudHint{ HudLabel::Build, HudLabel::Exit }
+    };
+
+    struct WorkshopHud
+    {
+        UiRect bounds;
+        float scale;
+        std::span<const HudHint> hints;
+        std::size_t columns;
+        bool demolishing;
+    };
+
+    static constexpr float kHintGap = 16;
+    static constexpr float kHintRowHeight = 32;
+    static constexpr float kHintPadding = 14;
+    static constexpr float kHudMargin = 24;
+
+    [[nodiscard]] const UiTextureHandle& HudTexture(HudLabel label) const
+    {
+        return hud_labels_[static_cast<std::size_t>(label)];
+    }
+
+    [[nodiscard]] float KeyWidth(HudLabel key) const
+    {
+        return std::max(26.0f, HudTexture(key)->Size().width + 14);
+    }
+
+    [[nodiscard]] float HintWidth(HudHint hint) const
+    {
+        return KeyWidth(hint.key) + 8 + HudTexture(hint.action)->Size().width;
+    }
+
+    [[nodiscard]] float RowWidth(std::span<const HudHint> hints) const
+    {
+        float width = 0;
+        for (const auto hint : hints)
+            width += HintWidth(hint) + kHintGap;
+        return hints.empty() ? 0 : width - kHintGap;
+    }
+
+    void DrawHint(UiFrame& frame, HudHint hint, UiPoint left, float scale, UiColor accent) const
+    {
+        const float key_width = KeyWidth(hint.key) * scale;
+        campus_ui::Fill(frame, { left.x, left.y - 13 * scale, key_width, 26 * scale }, accent, 8 * scale);
+        campus_ui::Text(frame, HudTexture(hint.key), { left.x + key_width / 2, left.y }, scale);
+        const auto& action = HudTexture(hint.action);
+        campus_ui::Text(frame, action, { left.x + key_width + (8 + action->Size().width / 2) * scale, left.y }, scale);
+    }
+
+    [[nodiscard]] std::optional<HudHint> InteractionHint() const
+    {
+        const auto interaction = AvailableInteraction();
+        if (std::holds_alternative<Stand>(interaction))
+            return HudHint{ HudLabel::Interact, HudLabel::Stand };
+        if (const auto* door = std::get_if<const scene_links::Door*>(&interaction))
+            return *door == failed_door_
+                ? HudHint{ HudLabel::Alert, HudLabel::DoorError }
+                : HudHint{ HudLabel::Interact, HudLabel::OpenDoor };
+        if (std::holds_alternative<const scene_features::Seat*>(interaction))
+            return HudHint{ HudLabel::Interact, HudLabel::Sit };
+        if (buildings_.Available(active_name_))
+            return HudHint{ HudLabel::Build, HudLabel::BuildMode };
+        return {};
+    }
+
+    void DrawInteractionPrompt(UiFrame& frame) const
+    {
+        const auto hint = InteractionHint();
+        if (!hint) return;
+        const float width = HintWidth(*hint) + 2 * kHintPadding;
+        const float scale = std::min(campus_ui::Scale(frame.window), frame.window.width / (width + 2 * kHudMargin));
+        const auto box = PlaceUi(frame.window, { width * scale, 46 * scale }, UiAnchor::BottomLeft,
+            { (frame.window.width - width * scale) / 2, -kHudMargin * scale });
+        campus_ui::Fill(frame, { box.x, box.y + 4 * scale, box.width, box.height }, campus_ui::shadow, 23 * scale);
+        campus_ui::Fill(frame, box, campus_ui::paper, 23 * scale);
+        DrawHint(frame, *hint, { box.x + kHintPadding * scale, box.y + box.height / 2 }, scale,
+            hint->key == HudLabel::Alert ? campus_ui::gold : campus_ui::mint);
+    }
+
+    [[nodiscard]] WorkshopHud LayoutWorkshop(UiSize window, bool demolishing) const
+    {
+        const auto hints = demolishing ? std::span<const HudHint>{ kDemolishHints } : std::span<const HudHint>{ kBuildHints };
+        const float scale = campus_ui::Scale(window);
+        const float width = RowWidth(hints) + 2 * kHintPadding;
+        const auto columns = (width + 2 * kHudMargin) * scale <= window.width ? hints.size() : (hints.size() + 1) / 2;
+        const auto second_row = hints.subspan(columns);
+        const float panel_width = std::max(RowWidth(hints.first(columns)), RowWidth(second_row)) + 2 * kHintPadding;
+        const float panel_height = 54 + (second_row.empty() ? kHintRowHeight : 2 * kHintRowHeight);
+        const float fit = std::min(scale, window.width / (panel_width + 2 * kHudMargin));
+        const auto bounds = PlaceUi(window, { panel_width * fit, panel_height * fit }, UiAnchor::BottomLeft,
+            { (window.width - panel_width * fit) / 2, -kHudMargin * fit });
+        return { bounds, fit, hints, columns, demolishing };
+    }
+
+    void DrawWorkshop(UiFrame& frame, const WorkshopHud& layout) const
+    {
+        const auto& [box, scale, hints, columns, demolishing] = layout;
+        const auto accent = demolishing ? campus_ui::gold : campus_ui::mint;
+        campus_ui::Fill(frame, { box.x, box.y + 5 * scale, box.width, box.height }, campus_ui::shadow, 22 * scale);
+        campus_ui::Fill(frame, box, campus_ui::paper, 22 * scale);
+        const auto& title = HudTexture(demolishing ? HudLabel::DemolishMode : HudLabel::BuildMode);
+        const UiRect heading{ box.x + 8 * scale, box.y + 8 * scale, box.width - 16 * scale, 32 * scale };
+        campus_ui::Fill(frame, heading, accent, 15 * scale);
+        campus_ui::Text(frame, title, { box.x + box.width / 2, heading.y + heading.height / 2 }, scale);
+
+        float y = box.y + 62 * scale;
+        for (const auto row : { hints.first(columns), hints.subspan(columns) })
+        {
+            float x = box.x + (box.width - RowWidth(row) * scale) / 2;
+            for (const auto hint : row)
+            {
+                DrawHint(frame, hint, { x, y }, scale, campus_ui::mint);
+                x += (HintWidth(hint) + kHintGap) * scale;
+            }
+            y += kHintRowHeight * scale;
+        }
+    }
+
+    [[nodiscard]] bool PlacementPointerBlocked(const UiInput& input, UiRect workshop) const
+    {
+        const auto on_hud = [&](UiPoint cursor) {
+            return workshop.Contains(cursor) || menu_.PointerOverControl(input.window, cursor) ||
+                pocket_.PointerOverLauncher(input.window, cursor);
+        };
+        return on_hud(input.cursor) || std::ranges::any_of(input.events, [&](const auto& event) {
+            return (event.type == UiEventType::Press || event.type == UiEventType::Release) && on_hud(event.cursor);
+        });
     }
 
     std::filesystem::path content_;
@@ -459,9 +600,7 @@ private:
     SceneTransition transition_;
     const scene_links::Door* pending_door_ = nullptr;
     const scene_links::Door* failed_door_ = nullptr;
-    UiTextureHandle door_prompt_, door_error_;
-    UiTextureHandle sit_prompt_, stand_prompt_;
-    UiTextureHandle build_prompt_, build_controls_, demolish_controls_;
+    std::array<UiTextureHandle, static_cast<std::size_t>(HudLabel::Count)> hud_labels_;
     BuildingPlacement buildings_;
     CampusMenu menu_;
     PocketInventory pocket_;

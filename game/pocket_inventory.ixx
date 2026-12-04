@@ -280,13 +280,13 @@ private:
 
     static float LauncherScale(UiSize window)
     {
-        return std::clamp(std::min(window.width / 160, window.height / 60), 0.0f, 1.0f);
+        return std::clamp(std::min(window.width / 340, window.height / 150), 0.0f, 1.0f);
     }
 
     static UiRect Launcher(UiSize window)
     {
         const auto scale = LauncherScale(window);
-        return PlaceUi(window, { 136 * scale, 36 * scale }, UiAnchor::BottomRight, { -12 * scale, -12 * scale });
+        return PlaceUi(window, { 136 * scale, 36 * scale }, UiAnchor::TopLeft, { 24 * scale, 24 * scale });
     }
 
     static void DrawText(UiFrame& frame, const UiTextureHandle& texture, UiRect bounds, float scale,

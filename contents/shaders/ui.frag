@@ -14,11 +14,11 @@ void main()
     color = sampleColor * vec4(uColor.rgb * uColor.a, uColor.a);
     if (uRadius > 0.0)
     {
-        vec2 halfSize = 0.5 * uRect.zw;
+        vec2 halfSize = uRect.zw * 0.5;
         float radius = min(uRadius, min(halfSize.x, halfSize.y));
-        vec2 offset = abs((2.0 * uv - 1.0) * halfSize) - halfSize + radius;
-        float distance = length(max(offset, vec2(0.0))) + min(max(offset.x, offset.y), 0.0) - radius;
-        float feather = max(0.5 * fwidth(distance), 0.0001);
-        color *= 1.0 - smoothstep(-feather, feather, distance);
+        vec2 corner = abs((uv - 0.5) * uRect.zw) - halfSize + radius;
+        float distance = length(max(corner, 0.0)) + min(max(corner.x, corner.y), 0.0) - radius;
+        float edge = max(fwidth(distance) * 0.5, 0.001);
+        color *= 1.0 - smoothstep(-edge, edge, distance);
     }
 }
