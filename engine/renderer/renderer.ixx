@@ -103,7 +103,7 @@ private:
         std::weak_ptr<const UiTexture> owner;
         unsigned texture = 0;
     };
-    struct UiLocations { int window, rect, color, has_texture; } ui_uniforms_{};
+    struct UiLocations { int window, rect, color, has_texture, radius; } ui_uniforms_{};
     std::unordered_map<const UiTexture*, UiGpuTexture> ui_textures_;
     unsigned ui_program_ = 0, ui_vao_ = 0;
     int ui_texture_limit_ = 0;
