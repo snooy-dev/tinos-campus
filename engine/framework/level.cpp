@@ -469,7 +469,6 @@ Result<std::unique_ptr<Scene>> Build(const Document& document, const fs::path& r
         if (const auto active = scene->SetActiveCamera(camera); !active)
             return std::unexpected(active.error());
     }
-    scene->UpdateWorldTransforms();
     return scene;
 }
 

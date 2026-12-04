@@ -81,17 +81,6 @@ glm::mat4 ActorComponent::GetWorldMatrix() const
     return world_;
 }
 
-void ActorComponent::UpdateWorldTransforms(const glm::mat4& parent_world)
-{
-    if (dirty_)
-    {
-        world_ = parent_world * transform_.ToMatrix();
-        dirty_ = false;
-    }
-    for (auto& child : children_)
-        child->UpdateWorldTransforms(world_);
-}
-
 void ActorComponent::Destroy()
 {
     if (pending_destroy_)
@@ -172,19 +161,6 @@ void Scene::Update(double delta_seconds)
     updating_ = false;
 }
 
-void Scene::UpdateWorldTransforms()
-{
-    assert(!updating_);
-    for (auto& actor : actors_)
-    {
-        if (actor->pending_destroy_)
-            continue;
-        const auto world = actor->GetWorldMatrix();
-        for (auto& child : actor->children_)
-            if (!child->pending_destroy_)
-                child->UpdateWorldTransforms(world);
-    }
-}
 std::vector<MeshDraw> Scene::CollectRenderItems() const
 {
     assert(!updating_);

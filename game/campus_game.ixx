@@ -1,6 +1,7 @@
 module;
 #include "scene_links.hpp"
 #include "building_catalog.hpp"
+#include "scene_features.hpp"
 #include "fog_weather.hpp"
 
 export module CampusGameRuntime;
@@ -11,12 +12,12 @@ import CampusMenu;
 import Level;
 import TinoCharacter;
 import <glm/gtc/matrix_transform.hpp>;
+import "core/log.hpp";
 
 #include "sun_cycle.hpp"
 #include "street_lamp.hpp"
 #include "scene_transition.hpp"
 #include "room_camera.hpp"
-#include "library_seating.hpp"
 #include "building_placement.hpp"
 
 export class CampusGame final : public IGame
@@ -50,6 +51,13 @@ public:
             return std::unexpected(error_.c_str());
         }
         links_ = std::move(*links);
+        auto features = scene_features::Read(content);
+        if (!features)
+        {
+            error_ = features.error();
+            return std::unexpected(error_.c_str());
+        }
+        features_ = std::move(*features);
         content_ = content;
         services_ = &services;
         auto mesh = services.LoadMeshAsync(content / L"tino.glb");
@@ -61,10 +69,12 @@ public:
         tino_mesh_ = std::move(mesh);
 
         const auto name = file.lexically_relative(content).generic_string();
-        const auto lamp_path = content / "street_lamp.glb";
-        lamp_mesh_ = services.LoadMeshAsync(lamp_path);
-        if (const auto ready = lamp_mesh_.Wait(); !ready)
-            std::println(stderr, "Campus street lamp: {}", ready.error());
+        if (std::ranges::any_of(features_, [](const auto& entry) { return entry.lamp.has_value(); }))
+        {
+            lamp_mesh_ = services.LoadMeshAsync(content / "street_lamp.glb");
+            if (const auto ready = lamp_mesh_.Wait(); !ready)
+                LOG(Error, "Campus street lamp: {}", ready.error());
+        }
         const auto* room = FindRoom(name);
         if (auto entered = Enter(name, std::move(level), room ? room->spawn : scene_links::Position{ 2, 0, 0 });
             !entered) return entered;
@@ -98,7 +108,7 @@ public:
                 {
                     if (const auto arrived = Travel(*pending_door_); !arrived)
                     {
-                        std::println(stderr, "Door '{}': {}", pending_door_->to, arrived.error());
+                        LOG(Error, "Door '{}': {}", pending_door_->to, arrived.error());
                         failed_door_ = pending_door_;
                     }
                     pending_door_ = nullptr;
@@ -118,6 +128,7 @@ public:
             }
         }
         const auto seconds_in_day = std::fmod(elapsed_world_, sun_cycle::kDaySeconds);
+        const auto hour = sun_cycle::GameHour(seconds_in_day);
         const auto day = static_cast<std::uint64_t>(elapsed_world_ / sun_cycle::kDaySeconds);
         const float fog_strength = fog_weather_.Update(day, seconds_in_day);
         auto& scene = active_->level.GetScene();
@@ -150,7 +161,7 @@ public:
             building_preview = buildings_.Update(scene, view_projection, ui_input, player, world_curve);
         else
             buildings_.CancelClick();
-        GameFrame frame{ view_projection, scene.CollectRenderItems(), eye };
+        RenderData frame{ view_projection, scene.CollectRenderItems(), eye };
         frame.placement_preview = std::move(building_preview);
         frame.world_curve = world_curve;
         if (active_->room)
@@ -168,12 +179,9 @@ public:
         }
         else
         {
-            const auto hour = sun_cycle::GameHour(seconds_in_day);
             sun_cycle::ApplySunCycle(frame, hour, player);
             frame.fog.density *= fog_strength;
             frame.fog.time = static_cast<float>(elapsed_world_);
-            if (active_name_ == "start.json")
-                street_lamp::AddToFrame(frame, lamp_mesh_, hour);
             frame.sky_atmosphere.cloud_offset = cloud_offset_;
             const auto sky_projection = camera.GetProjectionMode() == ProjectionMode::Perspective
                 ? camera.GetProjectionMatrix(aspect_ratio)
@@ -181,24 +189,21 @@ public:
             frame.sky_view_projection = sky_projection * glm::mat4(glm::mat3(view));
             frame.sky_enabled = true;
         }
+        if (const auto* features = active_->features; features && features->lamp)
+            street_lamp::AddToFrame(frame, lamp_mesh_, ToVector(*features->lamp), hour);
         frame.ui = menu_.Draw(ui_input.window);
         if (!menu_.Paused() && !transition_.Active())
         {
             if (buildings_.Active())
                 DrawInteractionPrompt(frame.ui, buildings_.Demolishing() ? demolish_controls_ : build_controls_);
-            else if (active_->tino->UsingSeat())
-                DrawInteractionPrompt(frame.ui, stand_prompt_);
-            else if (const auto* door = NearbyDoor())
-                DrawInteractionPrompt(frame.ui, door == failed_door_ ? door_error_ : door_prompt_);
-            else if (NearbySeat())
-                DrawInteractionPrompt(frame.ui, sit_prompt_);
+            else if (const auto* prompt = InteractionPrompt(AvailableInteraction()))
+                DrawInteractionPrompt(frame.ui, *prompt);
             else if (buildings_.Available(active_name_))
                 DrawInteractionPrompt(frame.ui, build_prompt_);
         }
         if (const float opacity = transition_.Opacity(); opacity > 0)
             frame.ui.quads.push_back({ { 0, 0, ui_input.window.width, ui_input.window.height }, { 0, 0, 0, opacity } });
-        frame.gameplay_paused = menu_.Paused() || transition_.Active();
-        return frame;
+        return { std::move(frame), menu_.Paused() || transition_.Active() };
     }
     void Shutdown() override
     {
@@ -215,9 +220,15 @@ private:
         Level level;
         Tino* tino;
         const scene_links::Room* room;
+        const scene_features::Features* features;
         std::optional<RoomCamera> room_camera;
         MeshHandle seated_mesh;
     };
+
+    static glm::vec3 ToVector(const scene_links::Position& position)
+    {
+        return { position[0], position[1], position[2] };
+    }
 
     const scene_links::Room* FindRoom(std::string_view name) const
     {
@@ -242,15 +253,17 @@ private:
         }
         else if (const auto camera = scene.SetActiveCamera(tino->GetCamera()); !camera)
             return camera;
+        const auto found = std::ranges::find(features_, name, &scene_features::Features::scene);
+        const auto* features = found != features_.end() ? &*found : nullptr;
         MeshHandle seated_mesh;
-        if (name == "library.json")
+        if (features && !features->seats.empty())
         {
             seated_mesh = services_->LoadMeshAsync(content_ / "library" / "tino_sit.glb");
             if (const auto ready = seated_mesh.Wait(); !ready)
-                std::println(stderr, "Library seating mesh: {}", ready.error());
+                LOG(Error, "Seating mesh for '{}': {}", name, ready.error());
         }
-        active_ = &scenes_.try_emplace(name, LoadedScene{ std::move(level), tino, room, room_camera,
-            std::move(seated_mesh) }).first->second;
+        active_ = &scenes_.try_emplace(name, LoadedScene{ std::move(level), tino, room, features,
+            std::move(room_camera), std::move(seated_mesh) }).first->second;
         active_name_ = name;
         SetPlayerPosition(position);
         return {};
@@ -264,11 +277,10 @@ private:
             active_->tino->SetRoomCameraHeading(camera->Heading());
         }
         auto transform = active_->tino->GetLocalTransform();
-        transform.position = { position[0], position[1], position[2] };
+        transform.position = ToVector(position);
         active_->tino->SetLocalTransform(transform);
         active_->tino->SetInput({});
         active_->level.GetScene().Update(0);
-        active_->level.GetScene().UpdateWorldTransforms();
     }
 
     std::expected<void, std::string> Travel(const scene_links::Door& door)
@@ -296,7 +308,7 @@ private:
         for (const auto& door : links_.doors)
         {
             if (door.from != active_name_) continue;
-            const float distance = glm::distance(position, glm::vec3{ door.position[0], door.position[1], door.position[2] });
+            const float distance = glm::distance(position, ToVector(door.position));
             if (distance < best_distance)
             {
                 best_distance = distance;
@@ -306,24 +318,59 @@ private:
         return closest;
     }
 
-    const LibrarySeat* NearbySeat() const
+    const scene_features::Seat* NearbySeat() const
     {
-        return active_->seated_mesh.Status() == MeshStatus::Ready
-            ? FindLibrarySeat(active_->tino->GetLocalTransform().position) : nullptr;
+        if (!active_->features || active_->seated_mesh.Status() != MeshStatus::Ready)
+            return nullptr;
+
+        const auto position = active_->tino->GetLocalTransform().position;
+        const scene_features::Seat* closest = nullptr;
+        float best_distance = .70f;
+        for (const auto& seat : active_->features->seats)
+        {
+            const float distance = glm::distance(position, ToVector(seat.approach));
+            if (distance < best_distance)
+            {
+                best_distance = distance;
+                closest = &seat;
+            }
+        }
+        return closest;
+    }
+
+    struct Stand {};
+    using Interaction = std::variant<std::monostate, Stand, const scene_links::Door*, const scene_features::Seat*>;
+
+    Interaction AvailableInteraction() const
+    {
+        if (active_->tino->UsingSeat()) return Stand{};
+        if (const auto* door = NearbyDoor()) return door;
+        if (const auto* seat = NearbySeat()) return seat;
+        return {};
+    }
+
+    const UiTextureHandle* InteractionPrompt(const Interaction& interaction) const
+    {
+        if (std::holds_alternative<Stand>(interaction)) return &stand_prompt_;
+        if (const auto* door = std::get_if<const scene_links::Door*>(&interaction))
+            return *door == failed_door_ ? &door_error_ : &door_prompt_;
+        if (std::holds_alternative<const scene_features::Seat*>(interaction)) return &sit_prompt_;
+        return nullptr;
     }
 
     void Interact()
     {
-        if (active_->tino->UsingSeat())
+        const auto interaction = AvailableInteraction();
+        if (std::holds_alternative<Stand>(interaction))
             active_->tino->Stand();
-        else if (const auto* door = NearbyDoor())
+        else if (const auto* door = std::get_if<const scene_links::Door*>(&interaction))
         {
             failed_door_ = nullptr;
-            pending_door_ = door;
+            pending_door_ = *door;
             transition_.Begin();
         }
-        else if (const auto* seat = NearbySeat())
-            active_->tino->Sit(active_->seated_mesh, seat->position, seat->yaw);
+        else if (const auto* seat = std::get_if<const scene_features::Seat*>(&interaction))
+            active_->tino->Sit(active_->seated_mesh, ToVector((*seat)->position), glm::radians((*seat)->yaw_degrees));
     }
 
     void UpdateRoomCamera(const Input& input, const UiInput& ui_input)
@@ -364,7 +411,6 @@ private:
             if (!scene_links::Walkable(*room, position.x, position.z)) position.z = previous.z;
             tino.SetLocalTransform(transform);
         }
-        scene.UpdateWorldTransforms();
     }
 
     static void DrawInteractionPrompt(UiFrame& frame, const UiTextureHandle& label)
@@ -381,6 +427,7 @@ private:
     MeshHandle tino_mesh_;
     MeshHandle lamp_mesh_;
     scene_links::Links links_;
+    std::vector<scene_features::Features> features_;
     std::map<std::string, LoadedScene> scenes_;
     LoadedScene* active_ = nullptr;
     std::string active_name_;

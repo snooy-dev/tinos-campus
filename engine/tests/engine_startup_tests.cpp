@@ -33,7 +33,7 @@ int wmain(int argc, wchar_t** argv)
     Require(argc == 2 && std::wstring_view(argv[1]) == L"--isolated-fixture",
         "run through run-engine-startup-tests.ps1");
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
-    const auto mesh = fs::path(argv[0]).parent_path() / L"content" / L"삼각형.glb";
+    const auto mesh = fs::path(argv[0]).parent_path() / L"content" / L"tino.glb";
     std::ifstream file(mesh, std::ios::binary);
     const std::string original(std::istreambuf_iterator<char>(file), {});
     Require(!original.empty(), "read isolated mesh fixture");

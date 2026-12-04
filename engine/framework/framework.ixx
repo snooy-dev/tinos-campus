@@ -53,7 +53,6 @@ private:
     friend class Actor;
     friend class Scene;
     void InvalidateTransform();
-    void UpdateWorldTransforms(const glm::mat4& parent_world);
     Actor& actor_;
     ActorComponent* const parent_;
     Transform transform_;
@@ -194,7 +193,6 @@ public:
     [[nodiscard]] CameraActor& GetDefaultCameraActor();
     void Update(double delta_seconds);
     void Clear();
-    void UpdateWorldTransforms();
     [[nodiscard]] std::vector<MeshDraw> CollectRenderItems() const;
     [[nodiscard]] std::vector<GameObject*> GetLiveObjects() const;
 

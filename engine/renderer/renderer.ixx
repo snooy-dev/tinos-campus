@@ -14,36 +14,10 @@ export struct RenderFrame
 {
     int framebuffer_width = 0;
     int framebuffer_height = 0;
-    glm::mat4 view_projection{ 1.0f };
-    std::vector<MeshDraw> meshes;
-    glm::vec4 camera{ 0.0f, 0.0f, 1.0f, 0.0f };
-    glm::vec3 direction_to_light{ 0.4f, 1.0f, 0.6f };
-    glm::mat4 light_view_projection{ 1.0f };
-    bool shadows_enabled = false;
-    glm::vec3 sky_ambient{ 0.16f };
-    glm::vec3 ground_ambient{ 0.16f };
-    glm::mat4 sky_view_projection{ 1.0f };
-    glm::vec3 horizon_color{ 0.55f, 0.73f, 0.83f };
-    glm::vec3 zenith_color{ 0.10f, 0.32f, 0.65f };
-    bool sky_enabled = false;
+    RenderData data;
     std::optional<RenderViewport> viewport;
     std::function<void()> draw_overlay;
-    UiFrame ui;
-    SkyAtmosphere sky_atmosphere;
-    std::optional<PlacementPreview> placement_preview;
-    std::optional<SpotLight> spot_light;
-    VolumetricFog fog;
-    WorldCurve world_curve;
 };
-
-export inline RenderFrame MakeRenderFrame(int width, int height, GameFrame frame)
-{
-    return { width, height, frame.view_projection, std::move(frame.meshes), frame.camera,
-        frame.direction_to_light, frame.light_view_projection, frame.shadows_enabled,
-        frame.sky_ambient, frame.ground_ambient, frame.sky_view_projection,
-        frame.horizon_color, frame.zenith_color, frame.sky_enabled, {}, {}, std::move(frame.ui),
-        frame.sky_atmosphere, std::move(frame.placement_preview), frame.spot_light, frame.fog, frame.world_curve };
-}
 
 // Lifecycle and frame submission belong to the main thread; Application and JobSystem must outlive Renderer.
 export class Renderer
@@ -69,12 +43,12 @@ private:
     struct ShadowMap { unsigned framebuffer = 0, depth = 0; };
     static bool InitializeShadowMap(ShadowMap& map);
     void RenderShadowMap(const ShadowMap& map, const glm::mat4& light_view_projection,
-        const RenderFrame& frame, std::optional<std::size_t> fixture_draw = {});
+        const RenderData& frame, std::optional<std::size_t> fixture_draw = {});
 
-    void RenderSky(const RenderFrame& frame);
+    void RenderSky(const RenderData& frame);
     std::expected<void, const char*> InitializeFogRendering();
     bool BeginFogScene(const RenderViewport& area);
-    void RenderFog(const RenderFrame& frame, const RenderViewport& area, const glm::mat4& spot_view_projection,
+    void RenderFog(const RenderData& frame, const RenderViewport& area, const glm::mat4& spot_view_projection,
         const std::optional<SpotLight>& spot_light);
     void ReleaseFogTargets();
     void ReleaseFogRendering();
@@ -92,7 +66,7 @@ private:
         CurveLocations world_curve;
     } fog_uniforms_{};
     int fog_composite_inverse_vp_ = -1;
-    void RenderUi(const RenderFrame& frame);
+    void RenderUi(const UiFrame& ui, int width, int height);
     void DrawLitMesh(const MeshDraw& draw, unsigned primitive);
     float preview_line_width_ = 1.0f;
     std::expected<void, const char*> InitializeUiRendering(unsigned program);

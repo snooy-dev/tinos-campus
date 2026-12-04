@@ -63,7 +63,7 @@ unsigned Renderer::UploadUiTexture(const UiTextureHandle& owner)
     return texture;
 }
 
-void Renderer::RenderUi(const RenderFrame& frame)
+void Renderer::RenderUi(const UiFrame& ui, int width, int height)
 {
     std::erase_if(ui_textures_, [](const auto& entry) {
         if (!entry.second.owner.expired()) return false;
@@ -71,11 +71,10 @@ void Renderer::RenderUi(const RenderFrame& frame)
         return true;
     });
 
-    const auto& ui = frame.ui;
     if (ui.quads.empty() || ui.window.width <= 0 || ui.window.height <= 0)
         return;
 
-    glViewport(0, 0, frame.framebuffer_width, frame.framebuffer_height);
+    glViewport(0, 0, width, height);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glEnable(GL_BLEND);

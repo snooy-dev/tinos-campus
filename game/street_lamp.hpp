@@ -15,12 +15,11 @@ static_assert(Brightness(12) == 0 && Brightness(18) == 0 && Brightness(19) == .5
     Brightness(22) == 1 && Brightness(0) == 1 && Brightness(5) == 1 &&
     Brightness(6) == .5f && Brightness(8) == 0);
 
-inline void AddToFrame(GameFrame& frame, const MeshHandle& mesh, double hour)
+inline void AddToFrame(RenderData& frame, const MeshHandle& mesh, glm::vec3 position, double hour)
 {
     const auto data = mesh.Data();
     if (!data) return;
 
-    const glm::vec3 position{ 3.13f, 0, .82f };
     const auto brightness = Brightness(hour);
     const glm::vec3 warm{ 1.0f, .66f, .31f };
     const auto fixture_draw = frame.meshes.size();

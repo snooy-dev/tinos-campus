@@ -2,9 +2,7 @@
 module;
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
-#include <Windows.h>
-#include <wincodec.h>
-#include <wrl/client.h>
+#include "wic_image.hpp"
 #define CGLTF_IMPLEMENTATION
 #pragma warning(push)
 #pragma warning(disable: 4996)
@@ -14,15 +12,8 @@ module MeshResource;
 
 namespace
 {
-struct ComApartment
-{
-    HRESULT result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    ~ComApartment() { if (SUCCEEDED(result)) CoUninitialize(); }
-};
-
 std::expected<MeshTexture, std::string> DecodeTexture(const cgltf_texture& texture, bool srgb)
 {
-    using Microsoft::WRL::ComPtr;
     const auto* image = texture.image;
     if (!image || !image->buffer_view || !image->mime_type ||
         (std::string_view(image->mime_type) != "image/png" &&
@@ -32,32 +23,22 @@ std::expected<MeshTexture, std::string> DecodeTexture(const cgltf_texture& textu
     if (!view.size || view.size > std::numeric_limits<DWORD>::max())
         return std::unexpected("Invalid GLB image size.");
 
-    const ComApartment com;
-    ComPtr<IWICImagingFactory> factory;
-    ComPtr<IWICStream> stream;
-    ComPtr<IWICBitmapDecoder> decoder;
-    ComPtr<IWICBitmapFrameDecode> frame;
-    ComPtr<IWICFormatConverter> rgba;
-    if ((FAILED(com.result) && com.result != RPC_E_CHANGED_MODE) ||
-        FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-            IID_PPV_ARGS(factory.GetAddressOf()))) ||
-        FAILED(factory->CreateStream(stream.GetAddressOf())) ||
-        FAILED(stream->InitializeFromMemory(static_cast<BYTE*>(view.buffer->data) + view.offset,
-            static_cast<DWORD>(view.size))) ||
-        FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnLoad,
-            decoder.GetAddressOf())) ||
-        FAILED(decoder->GetFrame(0, frame.GetAddressOf())) ||
-        FAILED(factory->CreateFormatConverter(rgba.GetAddressOf())) ||
-        FAILED(rgba->Initialize(frame.Get(), GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone,
-            nullptr, 0, WICBitmapPaletteTypeCustom)))
+    using wic_image::Error;
+    auto pixels = wic_image::ReadEmbedded<std::uint8_t>(
+        static_cast<BYTE*>(view.buffer->data) + view.offset,
+        static_cast<DWORD>(view.size), GUID_WICPixelFormat32bppRGBA, 8192);
+    if (!pixels)
+    {
+        if (pixels.error() == Error::Size)
+            return std::unexpected("GLB texture dimensions must be within 1–8192 pixels.");
+        if (pixels.error() == Error::Pixels)
+            return std::unexpected("Cannot read GLB texture pixels.");
         return std::unexpected("Cannot decode embedded GLB texture.");
-
-    UINT width = 0, height = 0;
-    if (FAILED(rgba->GetSize(&width, &height)) || !width || !height || width > 8192 || height > 8192)
-        return std::unexpected("GLB texture dimensions must be within 1–8192 pixels.");
+    }
     MeshTexture result;
-    result.width = static_cast<int>(width);
-    result.height = static_cast<int>(height);
+    result.width = static_cast<int>(pixels->width);
+    result.height = static_cast<int>(pixels->height);
+    result.rgba = std::move(pixels->bytes);
     result.srgb = srgb;
     if (const auto* sampler = texture.sampler)
     {
@@ -66,10 +47,6 @@ std::expected<MeshTexture, std::string> DecodeTexture(const cgltf_texture& textu
         result.wrap_s = sampler->wrap_s;
         result.wrap_t = sampler->wrap_t;
     }
-    result.rgba.resize(width * height * 4);
-    if (FAILED(rgba->CopyPixels(nullptr, width * 4,
-        static_cast<UINT>(result.rgba.size()), result.rgba.data())))
-        return std::unexpected("Cannot read GLB texture pixels.");
     return result;
 }
 

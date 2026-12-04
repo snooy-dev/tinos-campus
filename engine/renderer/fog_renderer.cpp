@@ -93,7 +93,7 @@ bool Renderer::BeginFogScene(const RenderViewport& area)
     return true;
 }
 
-void Renderer::RenderFog(const RenderFrame& frame, const RenderViewport& area, const glm::mat4& spot_view_projection,
+void Renderer::RenderFog(const RenderData& frame, const RenderViewport& area, const glm::mat4& spot_view_projection,
     const std::optional<SpotLight>& spot_light)
 {
     const auto& target = fog_targets_;
