@@ -8,10 +8,11 @@ struct Asset
 {
     std::string glb;
     float scale = 1.0f;
+    std::optional<std::string> name;
 
     struct glaze
     {
-        static constexpr auto value = glz::object("glb", &Asset::glb, "scale", &Asset::scale);
+        static constexpr auto value = glz::object("glb", &Asset::glb, "scale", &Asset::scale, "name", &Asset::name);
     };
 };
 

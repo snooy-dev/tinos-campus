@@ -57,7 +57,10 @@ public:
                 LOG(Error, "Building '{}' has invalid bounds.", entry.glb);
                 continue;
             }
-            assets_.push_back({ entry, std::move(mesh), MakeFrame(*data),
+            auto name = entry.name && !entry.name->empty()
+                ? std::filesystem::path(std::u8string(entry.name->begin(), entry.name->end())).wstring()
+                : asset_path.stem().wstring();
+            assets_.push_back({ entry, std::move(name), std::move(mesh), MakeFrame(*data),
                 { low.x + size.x / 2, low.y, low.z + size.z / 2 }, size });
         }
         if (assets_.empty()) return;
@@ -83,6 +86,23 @@ public:
     [[nodiscard]] bool Available(std::string_view scene) const
     {
         return !assets_.empty() && scene == catalog_.scene;
+    }
+
+    [[nodiscard]] std::vector<std::wstring> BlueprintNames() const
+    {
+        std::vector<std::wstring> names;
+        names.reserve(assets_.size());
+        for (const auto& asset : assets_)
+            names.push_back(asset.name);
+        return names;
+    }
+
+    void SelectBlueprint(std::size_t index)
+    {
+        selected_ = index;
+        active_ = true;
+        demolishing_ = false;
+        CancelClick();
     }
 
     [[nodiscard]] bool Active() const { return active_; }
@@ -169,6 +189,7 @@ private:
     struct Asset
     {
         building_catalog::Asset entry;
+        std::wstring name;
         MeshHandle mesh;
         std::shared_ptr<const MeshData> frame;
         glm::vec3 pivot;

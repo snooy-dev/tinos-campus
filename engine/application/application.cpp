@@ -146,6 +146,9 @@ std::expected<void, const char*> Application::Initialize(bool enable_game_ui)
                 case GLFW_KEY_X:
                     app.ui_events_.push_back({ UiEventType::DemolishMode });
                     break;
+                case GLFW_KEY_I:
+                    app.ui_events_.push_back({ UiEventType::Pocket });
+                    break;
                 }
             });
         glfwSetScrollCallback(window_, [](GLFWwindow* window, double, double y)

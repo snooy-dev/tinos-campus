@@ -9,6 +9,7 @@ export module CampusGameRuntime;
 import std;
 import GameApi;
 import CampusMenu;
+import PocketInventory;
 import Level;
 import TinoCharacter;
 import <glm/gtc/matrix_transform.hpp>;
@@ -79,6 +80,9 @@ public:
         if (auto entered = Enter(name, std::move(level), room ? room->spawn : scene_links::Position{ 2, 0, 0 });
             !entered) return entered;
         buildings_.Load(content, services);
+        const auto blueprints = buildings_.BlueprintNames();
+        if (auto initialized = pocket_.Initialize(ui_assets, blueprints); !initialized)
+            return initialized;
         constexpr std::array labels{
             std::pair{ L"E", 15.0f }, std::pair{ L"B", 15.0f }, std::pair{ L"!", 16.0f },
             std::pair{ L"클릭", 14.0f }, std::pair{ L"Q / E", 14.0f },
@@ -104,9 +108,20 @@ public:
     GameFrame Update(double delta_seconds, float aspect_ratio, const Input& input,
         const UiInput& ui_input) override
     {
-        const bool was_paused = menu_.Paused();
-        if (!transition_.Active()) menu_.Update(ui_input);
-        if (!was_paused && !menu_.Paused())
+        const bool was_paused = menu_.Paused() || pocket_.Open();
+        if (!transition_.Active())
+        {
+            const bool was_pocket_open = pocket_.Open();
+            if (!menu_.Paused())
+            {
+                if (const auto blueprint = pocket_.Update(ui_input, buildings_.Available(active_name_)))
+                    buildings_.SelectBlueprint(*blueprint);
+            }
+            if (!was_pocket_open && !pocket_.Open())
+                menu_.Update(ui_input);
+        }
+        const bool paused = menu_.Paused() || pocket_.Open();
+        if (!was_paused && !paused)
         {
             elapsed_world_ += delta_seconds;
             cloud_offset_ = std::fmod(cloud_offset_ + static_cast<float>(delta_seconds) * 0.0035f, 1.0f);
@@ -164,8 +179,9 @@ public:
             if (glm::dot(forward, forward) > 0.0001f)
                 world_curve = { { player.x, player.z }, glm::normalize(forward), 4.0f, .035f, 19.0f };
         }
+        const bool can_place = buildings_.Available(active_name_);
         std::optional<WorkshopHud> workshop;
-        if (!menu_.Paused() && !transition_.Active() && buildings_.Active() && buildings_.Available(active_name_))
+        if (!paused && !transition_.Active() && buildings_.Active() && can_place)
             workshop = LayoutWorkshop(ui_input.window, buildings_.Demolishing());
 
         std::optional<PlacementPreview> building_preview;
@@ -210,15 +226,19 @@ public:
             fade[3] = transition_.Opacity();
             campus_ui::Fill(frame.ui, { 0, 0, ui_input.window.width, ui_input.window.height }, fade);
         }
+        else if (pocket_.Open())
+            frame.ui = pocket_.Draw(ui_input.window, can_place);
         else
         {
             frame.ui = menu_.Draw(ui_input.window);
+            if (!paused)
+                pocket_.DrawLauncher(frame.ui);
             if (workshop)
                 DrawWorkshop(frame.ui, *workshop);
             else if (!menu_.Paused())
                 DrawInteractionPrompt(frame.ui);
         }
-        return { std::move(frame), menu_.Paused() || transition_.Active() };
+        return { std::move(frame), paused || transition_.Active() };
     }
     void Shutdown() override
     {
@@ -560,7 +580,8 @@ private:
     [[nodiscard]] bool PlacementPointerBlocked(const UiInput& input, UiRect workshop) const
     {
         const auto on_hud = [&](UiPoint cursor) {
-            return workshop.Contains(cursor) || menu_.PointerOverControl(input.window, cursor);
+            return workshop.Contains(cursor) || menu_.PointerOverControl(input.window, cursor) ||
+                pocket_.PointerOverLauncher(input.window, cursor);
         };
         return on_hud(input.cursor) || std::ranges::any_of(input.events, [&](const auto& event) {
             return (event.type == UiEventType::Press || event.type == UiEventType::Release) && on_hud(event.cursor);
@@ -582,6 +603,7 @@ private:
     std::array<UiTextureHandle, static_cast<std::size_t>(HudLabel::Count)> hud_labels_;
     BuildingPlacement buildings_;
     CampusMenu menu_;
+    PocketInventory pocket_;
     std::string error_;
     double elapsed_world_ = 0.0;
     FogWeather fog_weather_;
