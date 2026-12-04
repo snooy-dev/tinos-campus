@@ -4,11 +4,19 @@ export module PocketInventory;
 
 import std;
 import GameUi;
+import CampusMenu;
+
+export struct PocketBlueprint
+{
+    std::wstring name;
+    std::filesystem::path icon;
+};
 
 export class PocketInventory
 {
 public:
-    std::expected<void, const char*> Initialize(IUiAssets& assets, std::span<const std::wstring> blueprints)
+    std::expected<void, const char*> Initialize(IUiAssets& assets, const std::filesystem::path& content,
+        std::span<const PocketBlueprint> blueprints)
     {
         constexpr std::array labels{
             std::pair{ L"빈 슬롯", 16.0f },
@@ -27,11 +35,12 @@ public:
             labels_[index] = std::move(*label);
         }
         blueprints_.clear();
-        for (const auto& name : blueprints.first(std::min(blueprints.size(), kCapacity)))
+        for (const auto& blueprint : blueprints.first(std::min(blueprints.size(), kCapacity)))
         {
-            auto label = assets.CreateUiText(font, 17.0f, name.empty() ? L"설계도" : name.c_str());
+            auto label = assets.CreateUiText(font, 17.0f, blueprint.name.empty() ? L"설계도" : blueprint.name);
             if (!label) return std::unexpected(label.error());
-            blueprints_.push_back(std::move(*label));
+            auto icon = assets.LoadUiImage(content / L"ui" / L"blueprints" / blueprint.icon);
+            blueprints_.push_back({ std::move(*label), icon ? std::move(*icon) : UiTextureHandle{} });
         }
         return {};
     }
@@ -52,10 +61,10 @@ public:
                 return std::nullopt;
             }
             if (InsidePill(layout.close, point)) return kClose;
-            if (can_place && selected_ < blueprints_.size() && InsidePill(layout.Action(selected_), point))
+            if (can_place && selected_ < blueprints_.size() && InsidePill(layout.Action(), point))
                 return kAction;
             for (std::size_t index = 0; index < kCapacity; ++index)
-                if (InsidePill(layout.Slot(index), point)) return index;
+                if (layout.Slot(index).Contains(point)) return index;
             return std::nullopt;
         };
 
@@ -146,52 +155,48 @@ public:
         const Layout layout{ window };
         if (!open_ || layout.scale <= 0) return frame;
 
+        using namespace campus_ui;
         const float scale = layout.scale;
-        frame.quads.push_back({ layout.Rect(0, 6, kPanelWidth, kPanelHeight), { .16f, .14f, .09f, .30f }, {}, 82 * scale });
-        frame.quads.push_back({ layout.panel, kPaper, {}, 82 * scale });
+        Fill(frame, layout.Rect(0, 5, kPanelWidth, kPanelHeight), shadow, 34 * scale);
+        Fill(frame, layout.panel, paper, 34 * scale);
 
         for (std::size_t index = 0; index < kCapacity; ++index)
         {
             const auto slot = layout.Slot(index);
             const bool selected = index == selected_;
-            frame.quads.push_back({ slot, selected ? kTeal : kSlot, {}, slot.width / 2 });
+            const bool occupied = index < blueprints_.size();
+            Fill(frame, slot, selected ? sage : kSlot, 13 * scale);
             if (selected)
             {
                 const float inset = 2 * scale;
-                frame.quads.push_back({ { slot.x + inset, slot.y + inset, slot.width - 2 * inset,
-                    slot.height - 2 * inset }, kSlotSelected, {}, slot.width / 2 - inset });
+                Fill(frame, { slot.x + inset, slot.y + inset, slot.width - 2 * inset,
+                    slot.height - 2 * inset }, kSlotSelected, 11 * scale);
             }
-            if (index >= blueprints_.size()) continue;
-
-            const float x = slot.x + (slot.width - 28 * scale) / 2;
-            const float y = slot.y + (slot.height - 24 * scale) / 2;
-            frame.quads.push_back({ { x, y, 28 * scale, 24 * scale }, kTeal, {}, 4 * scale });
-            frame.quads.push_back({ { x + 4 * scale, y + 4 * scale, 20 * scale, 16 * scale }, kLight });
-            frame.quads.push_back({ { x + 12 * scale, y + 4 * scale, 2 * scale, 11 * scale }, kTeal });
-            frame.quads.push_back({ { x + 12 * scale, y + 13 * scale, 12 * scale, 2 * scale }, kTeal });
+            if (occupied && blueprints_[index].icon)
+            {
+                DrawText(frame, blueprints_[index].icon, { slot.x + 1 * scale, slot.y,
+                    slot.width - 2 * scale, slot.height }, scale * .4f, white);
+            }
+            else if (occupied)
+            {
+                Fill(frame, { slot.x + 12 * scale, slot.y + 8 * scale, 24 * scale, 19 * scale }, sage, 4 * scale);
+                Fill(frame, { slot.x + 16 * scale, slot.y + 12 * scale, 16 * scale, 11 * scale }, paper, 2 * scale);
+            }
         }
 
+        Fill(frame, layout.Rect(25, 204, kPanelWidth - 50, 1), kSlot);
         const bool occupied = selected_ < blueprints_.size();
-        const auto& selected_label = occupied ? blueprints_[selected_] : labels_[Empty];
-        const float label_width = selected_label
-            ? std::clamp(selected_label->Size().width + 28, 82.0f, 220.0f) : 82.0f;
-        const auto name = layout.Chip(selected_, -30, label_width);
-        frame.quads.push_back({ name, kTeal, {}, name.height / 2 });
-        DrawText(frame, selected_label, { name.x + 12 * scale, name.y, name.width - 24 * scale, name.height },
-            scale, kLight);
-
+        const auto& selection = occupied ? blueprints_[selected_].label : labels_[Empty];
+        DrawText(frame, selection, layout.Rect(24, 213, 166, 34), scale, occupied ? ink : sage);
+        DrawText(frame, labels_[Navigation], layout.Rect(390, 213, 154, 34), scale, sage);
         if (occupied)
         {
-            const auto action = layout.Action(selected_);
-            frame.quads.push_back({ action, can_place ? kOchre : kSlot, {}, action.height / 2 });
-            DrawText(frame, labels_[can_place ? Place : Unavailable], action, scale, kInk);
+            const auto action = layout.Action();
+            Fill(frame, action, can_place ? honey : kSlot, 17 * scale);
+            DrawText(frame, labels_[can_place ? Place : Unavailable], action, scale, ink);
         }
-
-        const auto navigation = layout.Navigation(window);
-        frame.quads.push_back({ navigation, kPaper, {}, navigation.height / 2 });
-        DrawText(frame, labels_[Navigation], navigation, scale, kInk);
-        frame.quads.push_back({ layout.close, kPaper, {}, layout.close.height / 2 });
-        DrawText(frame, labels_[Close], layout.close, scale, kInk);
+        Fill(frame, layout.close, kSlot, 15 * scale);
+        DrawText(frame, labels_[Close], layout.close, scale, ink);
         return frame;
     }
 
@@ -200,8 +205,8 @@ public:
         const float scale = LauncherScale(frame.window);
         if (open_ || scale <= 0) return;
         const auto bounds = Launcher(frame.window);
-        frame.quads.push_back({ bounds, kTeal, {}, bounds.height / 2 });
-        DrawText(frame, labels_[OpenPocket], bounds, scale, kLight);
+        frame.quads.push_back({ bounds, campus_ui::sage, {}, bounds.height / 2 });
+        DrawText(frame, labels_[OpenPocket], bounds, scale, campus_ui::paper);
     }
 
     [[nodiscard]] bool PointerOverLauncher(UiSize window, UiPoint cursor) const
@@ -213,24 +218,19 @@ private:
     static constexpr std::size_t kColumns = 10, kRows = 4;
     static constexpr std::size_t kCapacity = kColumns * kRows;
     static constexpr std::size_t kLauncher = kCapacity, kAction = kCapacity + 1, kClose = kCapacity + 2;
-    static constexpr float kPanelWidth = 890, kPanelHeight = 360;
-    static constexpr UiColor kInk{ .24f, .23f, .18f, 1 };
-    static constexpr UiColor kTeal{ .19f, .49f, .44f, 1 };
-    static constexpr UiColor kPaper{ .99f, .96f, .86f, 1 };
-    static constexpr UiColor kSlot{ .94f, .90f, .77f, 1 };
-    static constexpr UiColor kSlotSelected{ .76f, .87f, .75f, 1 };
-    static constexpr UiColor kLight{ 1, .99f, .95f, 1 };
-    static constexpr UiColor kOchre{ .97f, .79f, .46f, 1 };
+    static constexpr float kPanelWidth = 690, kPanelHeight = 260;
+    static constexpr UiColor kSlot{ .94f, .88f, .73f, 1 };
+    static constexpr UiColor kSlotSelected{ .80f, .87f, .71f, 1 };
 
     enum Label { Empty, Unavailable, Place, Navigation, Close, OpenPocket, LabelCount };
 
     struct Layout
     {
         explicit Layout(UiSize window)
-            : scale(std::clamp(std::min(window.width / 920, window.height / 526), 0.0f, 1.0f)),
-              panel{ (window.width - kPanelWidth * scale) / 2, window.height * .065f,
+            : scale(std::clamp(std::min(window.width / 730, window.height / 390), 0.0f, 1.0f)),
+              panel{ (window.width - kPanelWidth * scale) / 2, 25 * scale,
                   kPanelWidth * scale, kPanelHeight * scale },
-              close(PlaceUi(window, { 104 * scale, 34 * scale }, UiAnchor::BottomRight, { -18 * scale, -16 * scale }))
+              close(Rect(553, 213, 110, 34))
         {
         }
 
@@ -243,25 +243,10 @@ private:
         {
             const auto column = static_cast<float>(index % kColumns);
             const auto row = static_cast<float>(index / kColumns);
-            const float arch = column - 4.5f;
-            return Rect(65 + column * 80, 40 + row * 78 + arch * arch * .5f, 40, 40);
+            return Rect(42 + column * 62, 25 + row * 44, 48, 36);
         }
 
-        [[nodiscard]] UiRect Chip(std::size_t index, float offset_y, float width) const
-        {
-            const auto slot = Slot(index);
-            const float scaled_width = width * scale;
-            const float x = std::clamp(slot.x + (slot.width - scaled_width) / 2,
-                panel.x + 40 * scale, panel.x + panel.width - scaled_width - 40 * scale);
-            return { x, slot.y + offset_y * scale, scaled_width, 26 * scale };
-        }
-
-        [[nodiscard]] UiRect Action(std::size_t index) const { return Chip(index, 45, 186); }
-
-        [[nodiscard]] UiRect Navigation(UiSize window) const
-        {
-            return PlaceUi(window, { 136 * scale, 34 * scale }, UiAnchor::BottomRight, { -130 * scale, -16 * scale });
-        }
+        [[nodiscard]] UiRect Action() const { return Rect(195, 213, 188, 34); }
 
         float scale;
         UiRect panel;
@@ -302,7 +287,12 @@ private:
     }
 
     std::array<UiTextureHandle, LabelCount> labels_;
-    std::vector<UiTextureHandle> blueprints_;
+    struct Entry
+    {
+        UiTextureHandle label;
+        UiTextureHandle icon;
+    };
+    std::vector<Entry> blueprints_;
     std::optional<std::size_t> pressed_;
     std::size_t selected_ = 0;
     bool open_ = false;

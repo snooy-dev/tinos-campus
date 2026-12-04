@@ -18,7 +18,7 @@ public:
         pivot.position.y = 1.0f;
         arm_->SetLocalTransform(pivot);
         arm_->SetOrbit(camera_yaw_, pitch_);
-        camera_ = arm_->AttachCamera(5.0f);
+        camera_ = arm_->AttachCamera(6.65f);
     }
 
     [[nodiscard]] CameraComponent* GetCamera() const { return camera_; }
@@ -134,7 +134,7 @@ private:
     Input input_;
     double walk_time_ = 0.0;
     float camera_yaw_ = 0.0f;
-    float pitch_ = glm::radians(-20.0f);
+    float pitch_ = glm::radians(-28.0f);
     float body_yaw_ = 0.0f;
     std::optional<float> room_heading_;
     MeshComponent* body_ = nullptr;

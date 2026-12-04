@@ -16,6 +16,15 @@ struct Asset
     };
 };
 
+}
+
+template<> struct glz::meta<building_catalog::Asset> : building_catalog::Asset::glaze
+{
+    static constexpr bool requires_key(std::string_view key, bool) { return key != "name"; }
+};
+
+namespace building_catalog
+{
 struct Catalog
 {
     std::string scene;

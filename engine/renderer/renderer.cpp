@@ -291,7 +291,7 @@ void Renderer::Render(const RenderFrame& submission)
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
         glDepthMask(GL_FALSE);
-        glUniform4f(uniforms_.placement_tint, ground.r, ground.g, ground.b, .55f);
+        glUniform4f(uniforms_.placement_tint, ground.r, ground.g, ground.b, .32f);
         DrawLitMesh(preview->footprint, GL_TRIANGLES);
 
         glDepthFunc(GL_LEQUAL);
@@ -299,7 +299,7 @@ void Renderer::Render(const RenderFrame& submission)
         const auto border = glm::mix(ground, lines, .7f);
         glUniform4f(uniforms_.placement_tint, border.r, border.g, border.b, .9f);
         DrawLitMesh(preview->footprint_border, GL_LINES);
-        glUniform4f(uniforms_.placement_tint, lines.r, lines.g, lines.b, .82f);
+        glUniform4f(uniforms_.placement_tint, lines.r, lines.g, lines.b, .69f);
         DrawLitMesh(preview->frame, GL_LINES);
         glLineWidth(1.0f);
         glDepthFunc(GL_LESS);

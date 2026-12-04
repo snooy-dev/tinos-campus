@@ -88,13 +88,17 @@ public:
         return !assets_.empty() && scene == catalog_.scene;
     }
 
-    [[nodiscard]] std::vector<std::wstring> BlueprintNames() const
+    [[nodiscard]] std::vector<PocketBlueprint> Blueprints() const
     {
-        std::vector<std::wstring> names;
-        names.reserve(assets_.size());
+        std::vector<PocketBlueprint> blueprints;
+        blueprints.reserve(assets_.size());
         for (const auto& asset : assets_)
-            names.push_back(asset.name);
-        return names;
+        {
+            const auto& file = asset.entry.glb;
+            auto icon = std::filesystem::path(std::u8string(file.begin(), file.end())).stem();
+            blueprints.push_back({ asset.name, icon.replace_extension(L".png") });
+        }
+        return blueprints;
     }
 
     void SelectBlueprint(std::size_t index)
@@ -174,14 +178,14 @@ public:
         {
             const auto target = FindTarget(*ray, curve);
             if (target == placed_.end()) return {};
-            return Preview(target->placement, assets_[target->asset], { .88f, .20f, .03f }, { 1.0f, .48f, .13f });
+            return Preview(target->placement, assets_[target->asset], { .76f, .38f, .20f }, { 1.0f, .67f, .39f });
         }
         const auto candidate = Project(*ray, curve);
         if (!candidate) return {};
         const auto& asset = assets_[selected_];
         if (CanPlace(candidate->rect, player))
-            return Preview(*candidate, asset, { .04f, .72f, .42f }, { .95f, .98f, 1.0f });
-        return Preview(*candidate, asset, { .74f, .026f, .022f }, { 1.0f, .32f, .26f });
+            return Preview(*candidate, asset, { .36f, .67f, .35f }, { .97f, .95f, .79f });
+        return Preview(*candidate, asset, { .70f, .29f, .21f }, { .99f, .60f, .48f });
     }
 
 private:
