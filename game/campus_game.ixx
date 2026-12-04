@@ -80,8 +80,8 @@ public:
         if (auto entered = Enter(name, std::move(level), room ? room->spawn : scene_links::Position{ 2, 0, 0 });
             !entered) return entered;
         buildings_.Load(content, services);
-        const auto blueprints = buildings_.BlueprintNames();
-        if (auto initialized = pocket_.Initialize(ui_assets, blueprints); !initialized)
+        const auto blueprints = buildings_.Blueprints();
+        if (auto initialized = pocket_.Initialize(ui_assets, content, blueprints); !initialized)
             return initialized;
         constexpr std::array labels{
             std::pair{ L"E", 15.0f }, std::pair{ L"B", 15.0f }, std::pair{ L"!", 16.0f },
@@ -502,7 +502,7 @@ private:
     void DrawHint(UiFrame& frame, HudHint hint, UiPoint left, float scale, UiColor accent) const
     {
         const float key_width = KeyWidth(hint.key) * scale;
-        campus_ui::Fill(frame, { left.x, left.y - 13 * scale, key_width, 26 * scale }, accent, 8 * scale);
+        campus_ui::Fill(frame, { left.x, left.y - 13 * scale, key_width, 26 * scale }, accent, 7 * scale);
         campus_ui::Text(frame, HudTexture(hint.key), { left.x + key_width / 2, left.y }, scale);
         const auto& action = HudTexture(hint.action);
         campus_ui::Text(frame, action, { left.x + key_width + (8 + action->Size().width / 2) * scale, left.y }, scale);
@@ -532,10 +532,10 @@ private:
         const float scale = std::min(campus_ui::Scale(frame.window), frame.window.width / (width + 2 * kHudMargin));
         const auto box = PlaceUi(frame.window, { width * scale, 46 * scale }, UiAnchor::BottomLeft,
             { (frame.window.width - width * scale) / 2, -kHudMargin * scale });
-        campus_ui::Fill(frame, { box.x, box.y + 4 * scale, box.width, box.height }, campus_ui::shadow, 23 * scale);
-        campus_ui::Fill(frame, box, campus_ui::paper, 23 * scale);
+        campus_ui::Fill(frame, { box.x, box.y + 4 * scale, box.width, box.height }, campus_ui::shadow, 14 * scale);
+        campus_ui::Fill(frame, box, campus_ui::paper, 14 * scale);
         DrawHint(frame, *hint, { box.x + kHintPadding * scale, box.y + box.height / 2 }, scale,
-            hint->key == HudLabel::Alert ? campus_ui::gold : campus_ui::mint);
+            hint->key == HudLabel::Alert ? campus_ui::alert : campus_ui::honey);
     }
 
     [[nodiscard]] WorkshopHud LayoutWorkshop(UiSize window, bool demolishing) const
@@ -556,12 +556,12 @@ private:
     void DrawWorkshop(UiFrame& frame, const WorkshopHud& layout) const
     {
         const auto& [box, scale, hints, columns, demolishing] = layout;
-        const auto accent = demolishing ? campus_ui::gold : campus_ui::mint;
-        campus_ui::Fill(frame, { box.x, box.y + 5 * scale, box.width, box.height }, campus_ui::shadow, 22 * scale);
-        campus_ui::Fill(frame, box, campus_ui::paper, 22 * scale);
+        const auto accent = demolishing ? campus_ui::alert : campus_ui::honey;
+        campus_ui::Fill(frame, { box.x, box.y + 5 * scale, box.width, box.height }, campus_ui::shadow, 15 * scale);
+        campus_ui::Fill(frame, box, campus_ui::paper, 15 * scale);
         const auto& title = HudTexture(demolishing ? HudLabel::DemolishMode : HudLabel::BuildMode);
         const UiRect heading{ box.x + 8 * scale, box.y + 8 * scale, box.width - 16 * scale, 32 * scale };
-        campus_ui::Fill(frame, heading, accent, 15 * scale);
+        campus_ui::Fill(frame, heading, accent, 8 * scale);
         campus_ui::Text(frame, title, { box.x + box.width / 2, heading.y + heading.height / 2 }, scale);
 
         float y = box.y + 62 * scale;
@@ -570,7 +570,7 @@ private:
             float x = box.x + (box.width - RowWidth(row) * scale) / 2;
             for (const auto hint : row)
             {
-                DrawHint(frame, hint, { x, y }, scale, campus_ui::mint);
+                DrawHint(frame, hint, { x, y }, scale, campus_ui::honey);
                 x += (HintWidth(hint) + kHintGap) * scale;
             }
             y += kHintRowHeight * scale;

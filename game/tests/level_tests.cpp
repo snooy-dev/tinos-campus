@@ -4,6 +4,7 @@
 #define NOMINMAX
 #include <Windows.h>
 #include "scene_features.hpp"
+#include "building_catalog.hpp"
 import std;
 import Level;
 import GameApi;
@@ -192,6 +193,14 @@ int main()
     const auto yard = std::ranges::find(features, "yard.json", &scene_features::Features::scene);
     Check(yard != features.end() && yard->lamp == scene_links::Position{ 3, 0, 1 },
         "lamp follows the configured scene name and position");
+
+    Write(temp / L"building_catalog.json", R"json({
+        "scene":"yard.json","ground_y":0,"limits":[-6,-6,6,6],"blocked":[],
+        "buildings":[{"glb":"building.glb","scale":1}]
+    })json");
+    const auto catalog = Require(building_catalog::Read(temp));
+    Check(catalog.buildings.size() == 1 && !catalog.buildings.front().name,
+        "legacy building catalogs can omit the UI name");
     Write(features_path, Change(configuration, "yard.json", "second_room.json"));
     Check(!scene_features::Read(temp), "reject duplicate scene feature entries");
 

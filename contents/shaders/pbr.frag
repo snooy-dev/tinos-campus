@@ -49,7 +49,7 @@ vec3 toSrgb(vec3 linear)
         greaterThan(linear, vec3(0.0031308)));
 }
 
-float shadowVisibility(sampler2DShadow shadowMap, vec4 lightPosition, float bias)
+float shadowVisibility(sampler2DShadow shadowMap, vec4 lightPosition, float bias, float radius)
 {
     if (lightPosition.w <= 0.0)
         return 1.0;
@@ -57,7 +57,7 @@ float shadowVisibility(sampler2DShadow shadowMap, vec4 lightPosition, float bias
     if (any(lessThan(projected, vec3(0.0))) || any(greaterThan(projected, vec3(1.0))))
         return 1.0;
 
-    vec2 texel = 1.0 / vec2(textureSize(shadowMap, 0));
+    vec2 texel = radius / vec2(textureSize(shadowMap, 0));
     float visibility = 0.0;
     for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x)
@@ -126,7 +126,7 @@ void main()
     float sunlight = smoothstep(0.0, 0.24, light.y);
     vec3 lightColor = mix(vec3(1.0, 0.58, 0.32), vec3(1.0), smoothstep(0.0, 0.65, light.y));
     float sunVisibility = uShadowsEnabled
-        ? shadowVisibility(uShadowMap, vLightPosition, max(0.006 * (1.0 - noL), 0.0007)) : 1.0;
+        ? shadowVisibility(uShadowMap, vLightPosition, max(0.006 * (1.0 - noL), 0.0007), 2.2) : 1.0;
     vec3 color = directLight(normal, view, light, f0, base.rgb, metallic, roughness, halfLambert) * lightColor
         * (2.6 * sunlight * sunVisibility)
         + ambient * mix(base.rgb, f0, metallic);
@@ -143,7 +143,7 @@ void main()
         if (attenuation > 0.0 && spotNoL > 0.0)
         {
             float bias = max(0.0014 * (1.0 - spotNoL), 0.00024);
-            float spotVisibility = shadowVisibility(uSpotShadowMap, vSpotPosition, bias);
+            float spotVisibility = shadowVisibility(uSpotShadowMap, vSpotPosition, bias, 1.3);
             color += directLight(normal, view, towardSpot, f0, base.rgb, metallic, roughness, spotNoL)
                 * uSpotRadiance * (attenuation * spotVisibility);
         }
