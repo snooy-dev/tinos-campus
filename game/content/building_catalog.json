@@ -7,7 +7,7 @@
     [0.72, -2.8, 3.28, 2.05]
   ],
   "buildings": [
-    { "glb": "buildings/kiosk.glb", "scale": 1.0 },
-    { "glb": "buildings/storehouse.glb", "scale": 1.0 }
+    { "glb": "buildings/kiosk.glb", "scale": 1.0, "name": "매점 설계도" },
+    { "glb": "buildings/storehouse.glb", "scale": 1.0, "name": "창고 설계도" }
   ]
 }

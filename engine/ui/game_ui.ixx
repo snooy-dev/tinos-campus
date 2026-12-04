@@ -59,6 +59,7 @@ export struct UiQuad
     UiRect rect;
     UiColor color{ 1, 1, 1, 1 };
     UiTextureHandle texture;
+    float radius = 0;
 };
 
 export struct UiFrame
@@ -89,7 +90,7 @@ public:
 export enum class UiEventType
 {
     Press, Release, Next, Previous, Activate, Escape, Cancel, Interact,
-    OrbitLeft, OrbitRight, OrbitUp, OrbitDown, BuildMode, RotateLeft, NextBuilding, DemolishMode
+    OrbitLeft, OrbitRight, OrbitUp, OrbitDown, BuildMode, RotateLeft, NextBuilding, DemolishMode, Pocket
 };
 export struct UiEvent { UiEventType type; UiPoint cursor{}; };
 
@@ -188,6 +189,7 @@ public:
             case UiEventType::RotateLeft:
             case UiEventType::NextBuilding:
             case UiEventType::DemolishMode:
+            case UiEventType::Pocket:
                 break;
             }
         }

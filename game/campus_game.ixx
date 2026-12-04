@@ -9,6 +9,7 @@ export module CampusGameRuntime;
 import std;
 import GameApi;
 import CampusMenu;
+import PocketInventory;
 import Level;
 import TinoCharacter;
 import <glm/gtc/matrix_transform.hpp>;
@@ -79,6 +80,9 @@ public:
         if (auto entered = Enter(name, std::move(level), room ? room->spawn : scene_links::Position{ 2, 0, 0 });
             !entered) return entered;
         buildings_.Load(content, services);
+        const auto blueprints = buildings_.BlueprintNames();
+        if (auto initialized = pocket_.Initialize(ui_assets, blueprints); !initialized)
+            return initialized;
         for (const auto& [target, caption] : std::array{
             std::pair{ &door_prompt_, L"E  문 열기" }, std::pair{ &door_error_, L"문을 열 수 없습니다" },
             std::pair{ &sit_prompt_, L"E  앉기" }, std::pair{ &stand_prompt_, L"E  일어나기" },
@@ -96,9 +100,20 @@ public:
     GameFrame Update(double delta_seconds, float aspect_ratio, const Input& input,
         const UiInput& ui_input) override
     {
-        const bool was_paused = menu_.Paused();
-        if (!transition_.Active()) menu_.Update(ui_input);
-        if (!was_paused && !menu_.Paused())
+        const bool was_paused = menu_.Paused() || pocket_.Open();
+        if (!transition_.Active())
+        {
+            const bool was_pocket_open = pocket_.Open();
+            if (!menu_.Paused())
+            {
+                if (const auto blueprint = pocket_.Update(ui_input, buildings_.Available(active_name_)))
+                    buildings_.SelectBlueprint(*blueprint);
+            }
+            if (!was_pocket_open && !pocket_.Open())
+                menu_.Update(ui_input);
+        }
+        const bool paused = menu_.Paused() || pocket_.Open();
+        if (!was_paused && !paused)
         {
             elapsed_world_ += delta_seconds;
             cloud_offset_ = std::fmod(cloud_offset_ + static_cast<float>(delta_seconds) * 0.0035f, 1.0f);
@@ -157,7 +172,16 @@ public:
                 world_curve = { { player.x, player.z }, glm::normalize(forward), 4.0f, .035f, 19.0f };
         }
         std::optional<PlacementPreview> building_preview;
-        if (!was_paused && !menu_.Paused() && !transition_.Active() && buildings_.Available(active_name_))
+        const auto over_launcher = [&](UiPoint point) {
+            return pocket_.PointerOverLauncher(ui_input.window, point);
+        };
+        const bool on_launcher = ui_input.pointer_available &&
+            (over_launcher(ui_input.cursor) || std::ranges::any_of(ui_input.events, [&](const UiEvent& event) {
+                return (event.type == UiEventType::Press || event.type == UiEventType::Release) &&
+                    over_launcher(event.cursor);
+            }));
+        const bool can_place = buildings_.Available(active_name_);
+        if (!was_paused && !paused && !transition_.Active() && can_place && !on_launcher)
             building_preview = buildings_.Update(scene, view_projection, ui_input, player, world_curve);
         else
             buildings_.CancelClick();
@@ -191,19 +215,20 @@ public:
         }
         if (const auto* features = active_->features; features && features->lamp)
             street_lamp::AddToFrame(frame, lamp_mesh_, ToVector(*features->lamp), hour);
-        frame.ui = menu_.Draw(ui_input.window);
-        if (!menu_.Paused() && !transition_.Active())
+        frame.ui = pocket_.Open() ? pocket_.Draw(ui_input.window, can_place) : menu_.Draw(ui_input.window);
+        if (!paused && !transition_.Active())
         {
-            if (buildings_.Active())
+            pocket_.DrawLauncher(frame.ui);
+            if (buildings_.Active() && can_place)
                 DrawInteractionPrompt(frame.ui, buildings_.Demolishing() ? demolish_controls_ : build_controls_);
             else if (const auto* prompt = InteractionPrompt(AvailableInteraction()))
                 DrawInteractionPrompt(frame.ui, *prompt);
-            else if (buildings_.Available(active_name_))
+            else if (can_place)
                 DrawInteractionPrompt(frame.ui, build_prompt_);
         }
         if (const float opacity = transition_.Opacity(); opacity > 0)
             frame.ui.quads.push_back({ { 0, 0, ui_input.window.width, ui_input.window.height }, { 0, 0, 0, opacity } });
-        return { std::move(frame), menu_.Paused() || transition_.Active() };
+        return { std::move(frame), paused || transition_.Active() };
     }
     void Shutdown() override
     {
@@ -439,6 +464,7 @@ private:
     UiTextureHandle build_prompt_, build_controls_, demolish_controls_;
     BuildingPlacement buildings_;
     CampusMenu menu_;
+    PocketInventory pocket_;
     std::string error_;
     double elapsed_world_ = 0.0;
     FogWeather fog_weather_;
