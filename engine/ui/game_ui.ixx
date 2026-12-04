@@ -59,6 +59,7 @@ export struct UiQuad
     UiRect rect;
     UiColor color{ 1, 1, 1, 1 };
     UiTextureHandle texture;
+    float radius = 0;
 };
 
 export struct UiFrame
@@ -198,28 +199,6 @@ public:
     {
         hovered_ = pressed_ = 0;
         focused_ = focus;
-    }
-
-    void DrawButton(UiFrame& frame, const UiButton& button, float scale = 1.0f) const
-    {
-        const auto& bounds = button.rect;
-        if (Focused(button.id))
-        {
-            const float border = 2 * scale;
-            frame.quads.push_back({ { bounds.x - border, bounds.y - border,
-                bounds.width + 2 * border, bounds.height + 2 * border }, { 1, .85f, .44f, 1 } });
-        }
-        const UiColor background = Pressed(button.id) ? UiColor{ .08f, .30f, .33f, 1 }
-            : Hovered(button.id) ? UiColor{ .17f, .50f, .53f, 1 } : UiColor{ .12f, .37f, .41f, 1 };
-        frame.quads.push_back({ bounds, background });
-        if (button.label)
-        {
-            const auto size = button.label->Size();
-            const float width = size.width * scale;
-            const float height = size.height * scale;
-            frame.quads.push_back({ { bounds.x + (bounds.width - width) / 2,
-                bounds.y + (bounds.height - height) / 2, width, height }, { 1, 1, 1, 1 }, button.label });
-        }
     }
 
     [[nodiscard]] bool Hovered(UiButtonId id) const { return hovered_ == id; }
