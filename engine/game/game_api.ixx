@@ -4,7 +4,7 @@ export import Input;
 export import GameUi;
 export import MeshResource;
 
-export inline constexpr unsigned kGameApiVersion = 16;
+export inline constexpr unsigned kGameApiVersion = 17;
 
 export struct SpotLight
 {
@@ -40,6 +40,33 @@ export struct VolumetricFog
     float time = 0.0f;
 };
 
+export struct WorldCurve
+{
+    glm::vec2 origin{ 0 }, forward{ 0 };
+    float start = 0.0f, strength = 0.0f, max_bend_distance = 0.0f;
+
+    [[nodiscard]] float Along(glm::vec3 point) const
+    {
+        return glm::dot(glm::vec2(point.x, point.z) - origin, forward);
+    }
+
+    [[nodiscard]] constexpr float Drop(float along) const
+    {
+        const float distance = std::max(along - start, 0.0f);
+        const float bend = std::min(distance, max_bend_distance);
+        return strength * bend * (2.0f * distance - bend);
+    }
+
+    [[nodiscard]] constexpr float Slope(float along) const
+    {
+        return 2.0f * strength * std::clamp(along - start, 0.0f, max_bend_distance);
+    }
+};
+
+static_assert(WorldCurve{ {}, {}, 4, .0625f, 8 }.Drop(4) == 0.0f);
+static_assert(WorldCurve{ {}, {}, 4, .0625f, 8 }.Drop(8) == 1.0f);
+static_assert(WorldCurve{ {}, {}, 4, .0625f, 8 }.Drop(16) == 8.0f);
+
 export struct GameFrame
 {
     glm::mat4 view_projection{ 1.0f };
@@ -61,6 +88,7 @@ export struct GameFrame
     std::optional<PlacementPreview> placement_preview;
     std::optional<SpotLight> spot_light;
     VolumetricFog fog;
+    WorldCurve world_curve;
 };
 
 // Borrowed on the main thread until Shutdown returns; no work may be submitted during shutdown.

@@ -63,8 +63,18 @@ public:
         if (assets_.empty()) return;
         auto pad = std::make_shared<MeshData>();
         auto& geometry = pad->geometries.emplace_back();
-        geometry.positions = { {-.5f, 0, -.5f}, {.5f, 0, -.5f}, {.5f, 0, .5f}, {-.5f, 0, .5f} };
-        geometry.indices = { 0, 2, 1, 0, 3, 2 };
+        constexpr std::uint32_t cells = 32;
+        constexpr std::uint32_t stride = cells + 1;
+        for (std::uint32_t z = 0; z <= cells; ++z)
+            for (std::uint32_t x = 0; x <= cells; ++x)
+                geometry.positions.emplace_back(float(x) / cells - .5f, 0, float(z) / cells - .5f);
+        for (std::uint32_t z = 0; z < cells; ++z)
+            for (std::uint32_t x = 0; x < cells; ++x)
+            {
+                const auto i = z * stride + x;
+                geometry.indices.insert(geometry.indices.end(),
+                    { i, i + stride, i + 1, i + 1, i + stride, i + stride + 1 });
+            }
         pad->instances.push_back({ 0 });
         pad_border_ = MakeFrame(*pad);
         pad_ = std::move(pad);
@@ -106,7 +116,7 @@ public:
     }
 
     [[nodiscard]] std::optional<PlacementPreview> Update(Scene& scene, const glm::mat4& view_projection,
-        const UiInput& input, const glm::vec3& player)
+        const UiInput& input, const glm::vec3& player, const WorldCurve& curve)
     {
         if (!active_ || !input.focused || !input.pointer_available)
         {
@@ -121,14 +131,14 @@ public:
             {
                 if (demolishing_)
                 {
-                    const auto target = FindTarget(*ray);
+                    const auto target = FindTarget(*ray, curve);
                     if (target != placed_.end())
                     {
                         target->actor->Destroy();
                         placed_.erase(target);
                     }
                 }
-                else if (const auto candidate = Project(*ray); candidate && CanPlace(candidate->rect, player))
+                else if (const auto candidate = Project(*ray, curve); candidate && CanPlace(candidate->rect, player))
                 {
                     auto* actor = scene.SpawnActor<Actor>();
                     actor->SetLocalTransform(candidate->transform);
@@ -142,11 +152,11 @@ public:
         if (!ray) return {};
         if (demolishing_)
         {
-            const auto target = FindTarget(*ray);
+            const auto target = FindTarget(*ray, curve);
             if (target == placed_.end()) return {};
             return Preview(target->placement, assets_[target->asset], PlacementPreviewState::Demolish);
         }
-        const auto candidate = Project(*ray);
+        const auto candidate = Project(*ray, curve);
         if (!candidate) return {};
         const auto state = CanPlace(candidate->rect, player)
             ? PlacementPreviewState::Allowed : PlacementPreviewState::Blocked;
@@ -231,13 +241,55 @@ private:
         return Ray{ origin, glm::vec3(far) / far.w - origin };
     }
 
-    [[nodiscard]] std::optional<Placement> Project(const Ray& ray) const
+    [[nodiscard]] static std::optional<float> HitHeight(const Ray& ray, const WorldCurve& curve,
+        float first, float last, float bottom, float top)
     {
-        // shortcut: campus preview uses a flat ground plane, replace with terrain picking for sloped maps.
-        if (ray.delta.y >= -.0001f) return {};
-        const float distance = (catalog_.ground_y - ray.origin.y) / ray.delta.y;
-        if (!(distance >= 0 && distance <= 1)) return {};
-        auto center = ray.origin + distance * ray.delta;
+        const float along = curve.Along(ray.origin);
+        const float speed = glm::dot(glm::vec2(ray.delta.x, ray.delta.z), curve.forward);
+        const auto height = [&](float t) {
+            return ray.origin.y + t * ray.delta.y + curve.Drop(along + t * speed);
+        };
+        const float entry_height = height(first);
+        if (entry_height >= bottom && entry_height <= top) return first;
+        const bool descending = entry_height > top;
+        if (descending)
+        {
+            // In unbent space the ray height is convex and may miss the ground again beyond the horizon.
+            const auto slope = [&](float t) { return ray.delta.y + curve.Slope(along + t * speed) * speed; };
+            if (slope(first) >= 0) return {};
+            if (slope(last) > 0)
+            {
+                float left = first, right = last;
+                for (int i = 0; i < 18; ++i)
+                {
+                    const float middle = std::midpoint(left, right);
+                    if (slope(middle) < 0) left = middle;
+                    else right = middle;
+                }
+                last = std::midpoint(left, right);
+            }
+            if (height(last) > top) return {};
+        }
+        else if (height(last) < bottom)
+            return {};
+        const float plane = descending ? top : bottom;
+        for (int i = 0; i < 18; ++i)
+        {
+            const float middle = std::midpoint(first, last);
+            if (descending ? height(middle) > plane : height(middle) < plane)
+                first = middle;
+            else
+                last = middle;
+        }
+        return last;
+    }
+
+    [[nodiscard]] std::optional<Placement> Project(const Ray& ray, const WorldCurve& curve) const
+    {
+        // shortcut: pick the bent plane of the campus, use terrain triangles for elevation changes.
+        const auto distance = HitHeight(ray, curve, 0, 1, catalog_.ground_y, catalog_.ground_y);
+        if (!distance) return {};
+        auto center = ray.origin + *distance * ray.delta;
         constexpr float cell = .5f;
         center = { std::round(center.x / cell) * cell, catalog_.ground_y, std::round(center.z / cell) * cell };
         const auto& asset = assets_[selected_];
@@ -268,7 +320,7 @@ private:
             std::ranges::none_of(placed_, [&](const auto& placed) { return Overlaps(rect, placed.placement.rect); });
     }
 
-    [[nodiscard]] std::vector<Installed>::iterator FindTarget(const Ray& ray)
+    [[nodiscard]] std::vector<Installed>::iterator FindTarget(const Ray& ray, const WorldCurve& curve)
     {
         auto nearest = placed_.end();
         float best = 1.0f;
@@ -278,7 +330,7 @@ private:
             const glm::vec3 min{ rect[0], catalog_.ground_y, rect[1] };
             const glm::vec3 max{ rect[2], catalog_.ground_y + assets_[it->asset].size.y, rect[3] };
             float entry = 0, exit = best;
-            for (int axis = 0; axis < 3 && entry <= exit; ++axis)
+            for (const int axis : { 0, 2 })
             {
                 if (std::abs(ray.delta[axis]) < .0001f)
                 {
@@ -292,8 +344,11 @@ private:
             }
             if (entry <= exit)
             {
-                nearest = it;
-                best = entry;
+                if (const auto hit = HitHeight(ray, curve, entry, exit, min.y, max.y))
+                {
+                    nearest = it;
+                    best = *hit;
+                }
             }
         }
         return nearest;

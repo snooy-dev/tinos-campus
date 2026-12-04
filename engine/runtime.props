@@ -22,7 +22,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <MeshShaders Include="$(MSBuildThisFileDirectory)..\contents\shaders\pbr.*;$(MSBuildThisFileDirectory)..\contents\shaders\shadow.*;$(MSBuildThisFileDirectory)..\contents\shaders\sky.*;$(MSBuildThisFileDirectory)..\contents\shaders\fog*;$(MSBuildThisFileDirectory)..\contents\shaders\ui.*" />
+    <MeshShaders Include="$(MSBuildThisFileDirectory)..\contents\shaders\pbr.*;$(MSBuildThisFileDirectory)..\contents\shaders\shadow.*;$(MSBuildThisFileDirectory)..\contents\shaders\sky.*;$(MSBuildThisFileDirectory)..\contents\shaders\fog*;$(MSBuildThisFileDirectory)..\contents\shaders\ui.*;$(MSBuildThisFileDirectory)..\contents\shaders\world_curve.glsl" />
   </ItemGroup>
   <Target Name="CopyMeshShaders" AfterTargets="Build">
     <Copy SourceFiles="@(MeshShaders)" DestinationFolder="$(OutDir)contents\shaders" SkipUnchangedFiles="true">

@@ -142,8 +142,14 @@ glm::mat4 Renderer::BindMeshPose(const MeshDraw& draw, const MeshInstance& insta
     return draw.world;
 }
 
+void Renderer::BindWorldCurve(const CurveLocations& locations, const WorldCurve& curve)
+{
+    glUniform4f(locations.axis, curve.origin.x, curve.origin.y, curve.forward.x, curve.forward.y);
+    glUniform3f(locations.profile, curve.start, curve.strength, curve.max_bend_distance);
+}
+
 void Renderer::RenderShadowMap(const ShadowMap& map, const glm::mat4& light_view_projection,
-    std::span<const MeshDraw> meshes, std::optional<std::size_t> fixture_draw)
+    const RenderFrame& frame, std::optional<std::size_t> fixture_draw)
 {
     glBindFramebuffer(GL_FRAMEBUFFER, map.framebuffer);
     glViewport(0, 0, kShadowSize, kShadowSize);
@@ -153,12 +159,13 @@ void Renderer::RenderShadowMap(const ShadowMap& map, const glm::mat4& light_view
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(1.1f, 2.0f);
     glUseProgram(shadow_program_);
+    BindWorldCurve(shadow_uniforms_.world_curve, frame.world_curve);
     glUniformMatrix4fv(shadow_uniforms_.light_view_projection, 1, GL_FALSE,
         &light_view_projection[0][0]);
-    for (std::size_t index = 0; index < meshes.size(); ++index)
+    for (std::size_t index = 0; index < frame.meshes.size(); ++index)
     {
         if (fixture_draw == index) continue;
-        const auto& draw = meshes[index];
+        const auto& draw = frame.meshes[index];
         const auto resource = Upload(draw.data);
         if (!resource) continue;
         for (const auto& instance : draw.data->instances)
@@ -222,16 +229,23 @@ void Renderer::Render(const RenderFrame& frame)
     glActiveTexture(GL_TEXTURE6);
     glBindTexture(GL_TEXTURE_2D, 0);
     if (frame.shadows_enabled)
-        RenderShadowMap(sun_shadow_, frame.light_view_projection, frame.meshes);
+        RenderShadowMap(sun_shadow_, frame.light_view_projection, frame);
     glm::mat4 spot_view_projection{ 1.0f };
-    if (const auto& spot = frame.spot_light)
+    auto spot_light = frame.spot_light;
+    if (auto& spot = spot_light)
     {
+        const auto& curve = frame.world_curve;
+        const float along = curve.Along(spot->position);
+        spot->position.y -= curve.Drop(along);
+        spot->direction.y -= curve.Slope(along) *
+            glm::dot(curve.forward, glm::vec2(spot->direction.x, spot->direction.z));
+        spot->direction = glm::normalize(spot->direction);
         const glm::vec3 up = std::abs(spot->direction.y) > .95f
             ? glm::vec3{ 0, 0, 1 } : glm::vec3{ 0, 1, 0 };
         const auto view = glm::lookAt(spot->position, spot->position + spot->direction, up);
         const auto projection = glm::perspective(2.0f * std::acos(spot->outer_cosine), 1.0f, .18f, spot->range);
         spot_view_projection = projection * view;
-        RenderShadowMap(spot_shadow_, spot_view_projection, frame.meshes, spot->fixture_draw);
+        RenderShadowMap(spot_shadow_, spot_view_projection, frame, spot->fixture_draw);
     }
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, sun_shadow_.depth);
@@ -245,6 +259,7 @@ void Renderer::Render(const RenderFrame& frame)
     if (frame.sky_enabled)
         RenderSky(frame);
     glUseProgram(program_);
+    BindWorldCurve(uniforms_.world_curve, frame.world_curve);
     glUniformMatrix4fv(uniforms_.view_projection, 1, GL_FALSE, &frame.view_projection[0][0]);
     glUniform4fv(uniforms_.camera, 1, &frame.camera[0]);
     glUniform3fv(uniforms_.direction_to_light, 1, &frame.direction_to_light[0]);
@@ -252,7 +267,7 @@ void Renderer::Render(const RenderFrame& frame)
     glUniform1i(uniforms_.shadows_enabled, frame.shadows_enabled);
     glUniform3fv(uniforms_.sky_ambient, 1, &frame.sky_ambient[0]);
     glUniform3fv(uniforms_.ground_ambient, 1, &frame.ground_ambient[0]);
-    if (const auto& spot = frame.spot_light)
+    if (const auto& spot = spot_light)
     {
         glUniform3fv(uniforms_.spot_position, 1, &spot->position[0]);
         glUniform3fv(uniforms_.spot_direction, 1, &spot->direction[0]);
@@ -260,7 +275,7 @@ void Renderer::Render(const RenderFrame& frame)
         glUniform2f(uniforms_.spot_cone, spot->outer_cosine, spot->inner_cosine);
         glUniformMatrix4fv(uniforms_.spot_view_projection, 1, GL_FALSE, &spot_view_projection[0][0]);
     }
-    glUniform1f(uniforms_.spot_range, frame.spot_light ? frame.spot_light->range : 0.0f);
+    glUniform1f(uniforms_.spot_range, spot_light ? spot_light->range : 0.0f);
     glUniform4f(uniforms_.placement_tint, 0, 0, 0, 0);
     for (const auto& draw : frame.meshes)
         DrawLitMesh(draw, GL_TRIANGLES);
@@ -305,7 +320,7 @@ void Renderer::Render(const RenderFrame& frame)
     }
     glBindVertexArray(0);
     if (fog_active)
-        RenderFog(frame, area, spot_view_projection);
+        RenderFog(frame, area, spot_view_projection, spot_light);
     RenderUi(frame);
     if (frame.draw_overlay)
         frame.draw_overlay();

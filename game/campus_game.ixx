@@ -137,13 +137,22 @@ public:
             ? glm::vec4(glm::vec3(active_->room_camera ? glm::inverse(view)[3] : camera.GetWorldMatrix()[3]), 1.0f)
             : glm::vec4(view[0][2], view[1][2], view[2][2], 0.0f);
         const glm::mat4 view_projection = projection * view;
+        const auto player = active_->tino->GetLocalTransform().position;
+        WorldCurve world_curve;
+        if (!active_->room && perspective)
+        {
+            const glm::vec2 forward{ -view[0][2], -view[2][2] };
+            if (glm::dot(forward, forward) > 0.0001f)
+                world_curve = { { player.x, player.z }, glm::normalize(forward), 4.0f, .035f, 19.0f };
+        }
         std::optional<PlacementPreview> building_preview;
         if (!was_paused && !menu_.Paused() && !transition_.Active() && buildings_.Available(active_name_))
-            building_preview = buildings_.Update(scene, view_projection, ui_input, active_->tino->GetLocalTransform().position);
+            building_preview = buildings_.Update(scene, view_projection, ui_input, player, world_curve);
         else
             buildings_.CancelClick();
         GameFrame frame{ view_projection, scene.CollectRenderItems(), eye };
         frame.placement_preview = std::move(building_preview);
+        frame.world_curve = world_curve;
         if (active_->room)
         {
             const auto light = glm::normalize(glm::vec3{ .34f, 1.0f, .52f });
@@ -160,7 +169,7 @@ public:
         else
         {
             const auto hour = sun_cycle::GameHour(seconds_in_day);
-            sun_cycle::ApplySunCycle(frame, hour, active_->tino->GetLocalTransform().position);
+            sun_cycle::ApplySunCycle(frame, hour, player);
             frame.fog.density *= fog_strength;
             frame.fog.time = static_cast<float>(elapsed_world_);
             if (active_name_ == "start.json")

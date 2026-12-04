@@ -1,4 +1,5 @@
 #version 330 core
+#include "world_curve.glsl"
 
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
@@ -45,8 +46,9 @@ void main()
     }
     mat4 skin = SkinMatrix();
     vec4 world = uModel * skin * vec4(position, 1.0);
+    vWorldNormal = curveNormal(uNormalMatrix * transpose(inverse(mat3(skin))) * normal, world.xyz);
+    world.y -= curveDrop(world.xyz);
     vWorldPosition = world.xyz;
-    vWorldNormal = uNormalMatrix * transpose(inverse(mat3(skin))) * normal;
     vTexCoord = aTexCoord;
     vLightPosition = uLightViewProjection * world;
     vSpotPosition = uSpotViewProjection * world;

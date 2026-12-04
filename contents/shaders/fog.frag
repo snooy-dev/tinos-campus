@@ -1,4 +1,5 @@
 #version 330 core
+#include "world_curve.glsl"
 
 in vec2 vUv;
 layout(location = 0) out vec4 fogResult;
@@ -53,6 +54,7 @@ float noise(vec3 p)
 
 float densityAt(vec3 world)
 {
+    world.y += curveDrop(world);
     vec3 drift = world * vec3(0.49, 0.78, 0.43) - vec3(0.033, 0.0, 0.018) * uTime;
     float pattern = 0.72 * noise(drift) + 0.28 * noise(drift * 2.1 + vec3(11.3));
     float height = exp(-max(world.y, 0.0) * 1.10) * (1.0 - smoothstep(3.1, fogCeiling, world.y));

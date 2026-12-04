@@ -39,17 +39,30 @@ unsigned Compile(unsigned type, const char* source)
     return shader;
 }
 
+std::optional<std::string> ReadShader(const std::filesystem::path& path)
+{
+    const auto bytes = MeshLoading::Read(path);
+    if (!bytes || bytes->empty()) return {};
+    std::string source(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+    constexpr std::string_view include = "#include \"world_curve.glsl\"";
+    if (const auto offset = source.find(include); offset != std::string::npos)
+    {
+        const auto curve = MeshLoading::Read(path.parent_path() / "world_curve.glsl");
+        if (!curve || curve->empty()) return {};
+        source.replace(offset, include.size(), reinterpret_cast<const char*>(curve->data()), curve->size());
+    }
+    return source;
+}
+
 std::expected<unsigned, const char*> LoadProgram(const std::filesystem::path& vertex_path,
     const std::filesystem::path& fragment_path)
 {
-    auto vertex = MeshLoading::Read(vertex_path);
-    auto fragment = MeshLoading::Read(fragment_path);
+    const auto vertex = ReadShader(vertex_path);
+    const auto fragment = ReadShader(fragment_path);
     if (!vertex || !fragment)
         return std::unexpected("Cannot read shader files beside the executable.");
-    vertex->push_back(std::byte{});
-    fragment->push_back(std::byte{});
-    const auto vs = Compile(GL_VERTEX_SHADER, reinterpret_cast<const char*>(vertex->data()));
-    const auto fs = Compile(GL_FRAGMENT_SHADER, reinterpret_cast<const char*>(fragment->data()));
+    const auto vs = Compile(GL_VERTEX_SHADER, vertex->c_str());
+    const auto fs = Compile(GL_FRAGMENT_SHADER, fragment->c_str());
     if (!vs || !fs)
     {
         if (vs) glDeleteShader(vs);
@@ -153,6 +166,11 @@ bool Renderer::InitializeShadowMap(ShadowMap& map)
     return complete;
 }
 
+Renderer::CurveLocations Renderer::FindCurveLocations(unsigned program)
+{
+    return { glGetUniformLocation(program, "uCurveAxis"), glGetUniformLocation(program, "uCurveProfile") };
+}
+
 std::expected<void, const char*> Renderer::InitializeMeshRendering()
 {
     std::wstring executable(32768, L'\0');
@@ -183,7 +201,7 @@ std::expected<void, const char*> Renderer::InitializeMeshRendering()
         uniform("uSpotPosition"), uniform("uSpotDirection"), uniform("uSpotRadiance"),
         uniform("uSpotRange"), uniform("uSpotCone"), uniform("uSpotViewProjection"),
         uniform("uEmissive"), uniform("uHasEmissiveTexture"),
-        pose(program_) };
+        pose(program_), FindCurveLocations(program_) };
     glUseProgram(program_);
     glUniform1i(uniform("uEmissiveTexture"), 5);
     glUniform1i(uniform("uSpotShadowMap"), 6);
@@ -195,7 +213,7 @@ std::expected<void, const char*> Renderer::InitializeMeshRendering()
     const auto shadow_uniform = [this](const char* name) { return glGetUniformLocation(shadow_program_, name); };
     shadow_uniforms_ = { shadow_uniform("uLightViewProjection"), shadow_uniform("uModel"),
         shadow_uniform("uBaseAlpha"), shadow_uniform("uAlphaCutoff"), shadow_uniform("uHasBaseTexture"),
-        pose(shadow_program_) };
+        pose(shadow_program_), FindCurveLocations(shadow_program_) };
     glUniform1i(shadow_uniform("uBaseTexture"), 0);
     glUniform1i(shadow_uniform("uMorphDeltas"), 3);
 

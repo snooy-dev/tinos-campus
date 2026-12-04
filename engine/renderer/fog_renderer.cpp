@@ -31,7 +31,7 @@ std::expected<void, const char*> Renderer::InitializeFogRendering()
     fog_uniforms_ = { uniform("uInverseViewProjection"), uniform("uDensity"), uniform("uTime"),
         uniform("uFogColor"), uniform("uSunDirection"), uniform("uSunViewProjection"), uniform("uSunShadows"),
         uniform("uSpotPosition"), uniform("uSpotDirection"), uniform("uSpotRadiance"), uniform("uSpotRange"),
-        uniform("uSpotCone"), uniform("uSpotViewProjection") };
+        uniform("uSpotCone"), uniform("uSpotViewProjection"), FindCurveLocations(fog_program_) };
     glUseProgram(fog_program_);
     glUniform1i(uniform("uSceneDepth"), 7);
     glUniform1i(uniform("uSunShadow"), 2);
@@ -93,7 +93,8 @@ bool Renderer::BeginFogScene(const RenderViewport& area)
     return true;
 }
 
-void Renderer::RenderFog(const RenderFrame& frame, const RenderViewport& area, const glm::mat4& spot_view_projection)
+void Renderer::RenderFog(const RenderFrame& frame, const RenderViewport& area, const glm::mat4& spot_view_projection,
+    const std::optional<SpotLight>& spot_light)
 {
     const auto& target = fog_targets_;
     const auto inverse_vp = glm::inverse(frame.view_projection);
@@ -105,6 +106,7 @@ void Renderer::RenderFog(const RenderFrame& frame, const RenderViewport& area, c
     glViewport(0, 0, (target.width + 1) / 2, (target.height + 1) / 2);
     BindTexture(7, target.scene_depth);
     glUseProgram(fog_program_);
+    BindWorldCurve(fog_uniforms_.world_curve, frame.world_curve);
     glUniformMatrix4fv(fog_uniforms_.inverse_vp, 1, GL_FALSE, &inverse_vp[0][0]);
     glUniform1f(fog_uniforms_.density, frame.fog.density);
     glUniform1f(fog_uniforms_.time, frame.fog.time);
@@ -112,7 +114,7 @@ void Renderer::RenderFog(const RenderFrame& frame, const RenderViewport& area, c
     glUniform3fv(fog_uniforms_.sun_direction, 1, &frame.direction_to_light[0]);
     glUniformMatrix4fv(fog_uniforms_.sun_view_projection, 1, GL_FALSE, &frame.light_view_projection[0][0]);
     glUniform1i(fog_uniforms_.sun_shadows, frame.shadows_enabled);
-    if (const auto& spot = frame.spot_light)
+    if (const auto& spot = spot_light)
     {
         glUniform3fv(fog_uniforms_.spot_position, 1, &spot->position[0]);
         glUniform3fv(fog_uniforms_.spot_direction, 1, &spot->direction[0]);
@@ -120,7 +122,7 @@ void Renderer::RenderFog(const RenderFrame& frame, const RenderViewport& area, c
         glUniform2f(fog_uniforms_.spot_cone, spot->outer_cosine, spot->inner_cosine);
         glUniformMatrix4fv(fog_uniforms_.spot_view_projection, 1, GL_FALSE, &spot_view_projection[0][0]);
     }
-    glUniform1f(fog_uniforms_.spot_range, frame.spot_light ? frame.spot_light->range : 0.0f);
+    glUniform1f(fog_uniforms_.spot_range, spot_light ? spot_light->range : 0.0f);
     glBindVertexArray(fog_vao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 

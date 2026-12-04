@@ -33,6 +33,7 @@ export struct RenderFrame
     std::optional<PlacementPreview> placement_preview;
     std::optional<SpotLight> spot_light;
     VolumetricFog fog;
+    WorldCurve world_curve;
 };
 
 export inline RenderFrame MakeRenderFrame(int width, int height, GameFrame frame)
@@ -41,7 +42,7 @@ export inline RenderFrame MakeRenderFrame(int width, int height, GameFrame frame
         frame.direction_to_light, frame.light_view_projection, frame.shadows_enabled,
         frame.sky_ambient, frame.ground_ambient, frame.sky_view_projection,
         frame.horizon_color, frame.zenith_color, frame.sky_enabled, {}, {}, std::move(frame.ui),
-        frame.sky_atmosphere, std::move(frame.placement_preview), frame.spot_light, frame.fog };
+        frame.sky_atmosphere, std::move(frame.placement_preview), frame.spot_light, frame.fog, frame.world_curve };
 }
 
 // Lifecycle and frame submission belong to the main thread; Application and JobSystem must outlive Renderer.
@@ -62,15 +63,19 @@ public:
 private:
     void Run();
     void Render(const RenderFrame& frame);
+    struct CurveLocations { int axis, profile; };
+    static CurveLocations FindCurveLocations(unsigned program);
+    static void BindWorldCurve(const CurveLocations& locations, const WorldCurve& curve);
     struct ShadowMap { unsigned framebuffer = 0, depth = 0; };
     static bool InitializeShadowMap(ShadowMap& map);
     void RenderShadowMap(const ShadowMap& map, const glm::mat4& light_view_projection,
-        std::span<const MeshDraw> meshes, std::optional<std::size_t> fixture_draw = {});
+        const RenderFrame& frame, std::optional<std::size_t> fixture_draw = {});
 
     void RenderSky(const RenderFrame& frame);
     std::expected<void, const char*> InitializeFogRendering();
     bool BeginFogScene(const RenderViewport& area);
-    void RenderFog(const RenderFrame& frame, const RenderViewport& area, const glm::mat4& spot_view_projection);
+    void RenderFog(const RenderFrame& frame, const RenderViewport& area, const glm::mat4& spot_view_projection,
+        const std::optional<SpotLight>& spot_light);
     void ReleaseFogTargets();
     void ReleaseFogRendering();
     struct FogTargets
@@ -84,6 +89,7 @@ private:
     {
         int inverse_vp, density, time, color, sun_direction, sun_view_projection, sun_shadows;
         int spot_position, spot_direction, spot_radiance, spot_range, spot_cone, spot_view_projection;
+        CurveLocations world_curve;
     } fog_uniforms_{};
     int fog_composite_inverse_vp_ = -1;
     void RenderUi(const RenderFrame& frame);
@@ -144,6 +150,7 @@ private:
     {
         int light_view_projection, model, base_alpha, alpha_cutoff, has_base_texture;
         MeshPoseLocations pose;
+        CurveLocations world_curve;
     } shadow_uniforms_{};
     struct ShaderLocations
     {
@@ -155,6 +162,7 @@ private:
         int spot_view_projection;
         int emissive, has_emissive_texture;
         MeshPoseLocations pose;
+        CurveLocations world_curve;
     } uniforms_{};
 
     const std::thread::id owner_thread_{ std::this_thread::get_id() };
