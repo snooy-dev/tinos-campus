@@ -1,4 +1,4 @@
-"""Build the campus basin and seed its hardwood perimeter from the existing level trees."""
+"""Build the campus basin and seed its mixed woodland perimeter from the existing level trees."""
 import json
 import math
 import random
@@ -134,6 +134,7 @@ def place_perimeter():
     path = CONTENT / 'start.json'
     level = json.loads(path.read_text(encoding='utf-8'))
     rng = random.Random(854)
+    planting = random.Random(1759)
     trees = [obj for obj in level['objects'] if obj['id'].startswith('forest-tree-')]
     # Stratify the four sides in three belts. Keep each tree editable in the level.
     for index, tree in enumerate(trees):
@@ -153,8 +154,18 @@ def place_perimeter():
         z += rng.uniform(-.8, .8)
         assert foothill_distance(x, z) < 0
         tree['transform']['position'] = [round(x, 4), height(x, z), round(z, 4)]
-        asset = tree['properties']['asset'].removesuffix('.glb').removesuffix('_distant')
-        tree['properties']['asset'] = asset + ('_distant.glb' if belt else '.glb')
+        # Groves span adjacent belts, with more cedars toward the foothills.
+        angle = math.atan2(z / hz, x / hx)
+        grove = .19 * math.cos(5 * angle + .4) + .09 * math.sin(9 * angle)
+        if planting.random() < .21 + .20 * belt + grove:
+            young = planting.random() < (.32 if belt == 0 else .12)
+            asset = 'flora/cedar_young.glb' if young else 'flora/cedar_mature.glb'
+            scale = planting.uniform(1.04, 1.22) if young else planting.uniform(1.24, 1.60)
+        else:
+            asset = 'campus/trees/hardwood_distant.glb' if belt else 'campus/trees/hardwood.glb'
+            scale = planting.uniform(.87, 1.09)
+        tree['properties']['asset'] = asset
+        tree['transform']['scale'] = [round(scale, 4)] * 3
     ground = next(obj for obj in level['objects'] if obj['id'] == 'forest-mesh')
     ground['properties']['asset'] = 'campus/campus_basin.glb'
     path.write_text(json.dumps(level, indent=2) + '\n', encoding='utf-8', newline='\r\n')
