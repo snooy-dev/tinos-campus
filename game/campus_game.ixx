@@ -9,6 +9,7 @@ export module CampusGameRuntime;
 import std;
 import GameApi;
 import CampusMenu;
+import CampusDialogue;
 import PocketInventory;
 import RadialMenu;
 import Level;
@@ -115,7 +116,8 @@ public:
             std::pair{ L"다음 모델", 16.0f }, std::pair{ L"철거 모드", 16.0f },
             std::pair{ L"철거", 16.0f }, std::pair{ L"배치 모드", 16.0f }, std::pair{ L"종료", 16.0f }, std::pair{ L"Esc", 14.0f },
             std::pair{ L"일시정지", 16.0f }, std::pair{ L"I", 14.0f },
-            std::pair{ L"가방", 16.0f }, std::pair{ L"Tab", 14.0f }, std::pair{ L"메뉴", 16.0f }, std::pair{ L"오른쪽 회전", 16.0f }
+            std::pair{ L"가방", 16.0f }, std::pair{ L"Tab", 14.0f }, std::pair{ L"메뉴", 16.0f }, std::pair{ L"오른쪽 회전", 16.0f },
+            std::pair{ L"대화하기", 19.0f }
         };
         static_assert(labels.size() == static_cast<std::size_t>(HudLabel::Count));
         for (std::size_t index = 0; index < labels.size(); ++index)
@@ -126,6 +128,8 @@ public:
             hud_labels_[index] = std::move(*texture);
         }
         if (auto initialized = radial_.Initialize(ui_assets, content); !initialized)
+            return initialized;
+        if (auto initialized = dialogue_.Initialize(ui_assets, content); !initialized)
             return initialized;
         return menu_.Initialize(ui_assets, content);
     }
@@ -149,12 +153,15 @@ public:
         if (ui_input.focused && !input.movement_held)
             suppress_title_movement_ = false;
 
+        const bool was_talking = dialogue_.Open();
         const bool was_paused = menu_.Paused() || pocket_.Open();
         const bool can_build = buildings_.Available(active_name_);
-        const auto radial = !was_paused && !transition_.Active()
+        const auto radial = !was_talking && !was_paused && !transition_.Active()
             ? radial_.Update(ui_input, can_build)
             : RadialMenu::UpdateResult{};
-        if (radial.captured)
+        if (was_talking)
+            dialogue_.Update(ui_input);
+        else if (radial.captured)
         {
             const UiInput released_pointer{ ui_input.window, ui_input.cursor, false, ui_input.focused };
             (void)pocket_.Update(released_pointer, can_build);
@@ -182,8 +189,8 @@ public:
         bool apply_from_toolbar = false;
         bool pointer_on_toolbar = false;
         const bool paused = menu_.Paused() || pocket_.Open();
-        if (paused || radial.captured || transition_.Active()) workshop_interaction_.Reset();
-        if (!was_paused && !paused && !radial.captured)
+        if (was_talking || paused || radial.captured || transition_.Active()) workshop_interaction_.Reset();
+        if (!was_talking && !was_paused && !paused && !radial.captured)
         {
             elapsed_world_ += delta_seconds;
             cloud_offset_ = std::fmod(cloud_offset_ + static_cast<float>(delta_seconds) * 0.0035f, 1.0f);
@@ -225,7 +232,7 @@ public:
                 if (!buildings_.Active() && ui_input.focused &&
                     std::ranges::contains(ui_input.events, UiEventType::Interact, &UiEvent::type))
                     Interact();
-                if (!transition_.Active())
+                if (!transition_.Active() && !dialogue_.Open())
                 {
                     UpdateRoomCamera(input, ui_input);
                     auto player_input = input;
@@ -271,9 +278,11 @@ public:
                     campus ? .014f : .035f, campus ? 12.0f : 19.0f };
             }
         }
+        const bool dialogue_captured = was_talking || dialogue_.Open();
         const bool can_place = buildings_.Available(active_name_);
         std::optional<WorkshopHud> workshop;
-        if (!paused && !radial_.Open() && !transition_.Active() && buildings_.Active() && can_place)
+        if (!dialogue_captured && !paused && !radial_.Open() && !transition_.Active() &&
+            buildings_.Active() && can_place)
             workshop = LayoutWorkshop(ui_input.window, buildings_.Demolishing());
 
         std::optional<PlacementPreview> building_preview;
@@ -326,6 +335,8 @@ public:
             frame.ui.window = ui_input.window;
             DrawTransition(frame.ui);
         }
+        else if (dialogue_.Open())
+            frame.ui = dialogue_.Draw(ui_input.window);
         else if (radial_.Open())
             frame.ui = radial_.Draw(ui_input.window, can_place);
         else if (pocket_.Open())
@@ -335,15 +346,17 @@ public:
             frame.ui = menu_.Draw(ui_input.window);
             if (workshop)
                 DrawWorkshop(frame.ui, *workshop);
-            if (!menu_.Paused())
+            if (!menu_.Paused() && !dialogue_captured)
                 DrawInteractionPrompt(frame.ui);
         }
-        const bool capture_cursor = !paused && !radial_.Open() && !workshop;
-        return { std::move(frame), paused || radial.captured || transition_.Active(), capture_cursor };
+        const bool capture_cursor = !dialogue_.Open() && !paused && !radial_.Open() && !workshop;
+        return { std::move(frame), dialogue_captured || paused || radial.captured || transition_.Active(),
+            capture_cursor };
     }
     void Shutdown() override
     {
         title_.reset();
+        dialogue_.Close();
         buildings_ = {};
         active_ = nullptr;
         scenes_.clear();
@@ -421,6 +434,7 @@ private:
     {
         Level level;
         Tino* tino;
+        Actor* guide;
         const scene_links::Room* room;
         const scene_features::Features* features;
         std::optional<RoomCamera> room_camera;
@@ -464,7 +478,11 @@ private:
             if (const auto ready = seated_mesh.Wait(); !ready)
                 LOG(Error, "Seating mesh for '{}': {}", name, ready.error());
         }
-        active_ = &scenes_.try_emplace(name, LoadedScene{ std::move(level), tino, room, features,
+        Actor* guide = nullptr;
+        for (auto* object : scene.GetLiveObjects())
+            if (object->GetLevelId() == "campus-guide")
+                guide = dynamic_cast<Actor*>(object);
+        active_ = &scenes_.try_emplace(name, LoadedScene{ std::move(level), tino, guide, room, features,
             std::move(room_camera), std::move(seated_mesh) }).first->second;
         active_name_ = name;
         SetPlayerPosition(position);
@@ -473,6 +491,7 @@ private:
 
     void SetPlayerPosition(const scene_links::Position& position)
     {
+        dialogue_.Close();
         if (auto& camera = active_->room_camera)
         {
             camera->Reset();
@@ -541,13 +560,16 @@ private:
     }
 
     struct Stand {};
-    using Interaction = std::variant<std::monostate, Stand, const scene_links::Door*, const scene_features::Seat*>;
+    using Interaction = std::variant<std::monostate, Stand, const scene_links::Door*, const scene_features::Seat*, Actor*>;
 
     Interaction AvailableInteraction() const
     {
         if (active_->tino->UsingSeat()) return Stand{};
         if (const auto* door = NearbyDoor()) return door;
         if (const auto* seat = NearbySeat()) return seat;
+        if (auto* guide = active_->guide; guide && glm::distance(guide->GetLocalTransform().position,
+            active_->tino->GetLocalTransform().position) < 1.75f)
+            return guide;
         return {};
     }
 
@@ -564,6 +586,19 @@ private:
         }
         else if (const auto* seat = std::get_if<const scene_features::Seat*>(&interaction))
             active_->tino->Sit(active_->seated_mesh, ToVector((*seat)->position), glm::radians((*seat)->yaw_degrees));
+        else if (const auto* guide = std::get_if<Actor*>(&interaction))
+        {
+            auto pose = (*guide)->GetLocalTransform();
+            const auto direction = active_->tino->GetLocalTransform().position - pose.position;
+            if (direction.x != 0 || direction.z != 0)
+            {
+                pose.rotation = glm::angleAxis(std::atan2(direction.x, direction.z), glm::vec3{ 0, 1, 0 });
+                (*guide)->SetLocalTransform(pose);
+            }
+            active_->tino->SetInput({});
+            active_->level.GetScene().Update(0);
+            dialogue_.Begin();
+        }
     }
 
     void UpdateRoomCamera(const Input& input, const UiInput& ui_input)
@@ -618,7 +653,7 @@ private:
     {
         Interact, Build, Alert, Confirm, RotateLeft, Next, SwitchMode,
         OpenDoor, DoorError, Sit, Stand, BuildMode, DemolishMode,
-        Place, TurnLeft, NextModel, ToDemolish, Demolish, ToBuild, Exit, Escape, Pause, Pocket, Bag, Tab, Menu, TurnRight, Count
+        Place, TurnLeft, NextModel, ToDemolish, Demolish, ToBuild, Exit, Escape, Pause, Pocket, Bag, Tab, Menu, TurnRight, Talk, Count
     };
 
     struct HudHint
@@ -683,6 +718,8 @@ private:
                 : HudHint{ HudLabel::Interact, HudLabel::OpenDoor };
         if (std::holds_alternative<const scene_features::Seat*>(interaction))
             return HudHint{ HudLabel::Interact, HudLabel::Sit };
+        if (std::holds_alternative<Actor*>(interaction))
+            return HudHint{ HudLabel::Interact, HudLabel::Talk };
         if (buildings_.Available(active_name_))
             return HudHint{ HudLabel::Build, HudLabel::BuildMode };
         return {};
@@ -802,6 +839,7 @@ private:
     UiInteraction workshop_interaction_;
     std::optional<UiPoint> placement_cursor_;
     CampusMenu menu_;
+    CampusDialogue dialogue_;
     PocketInventory pocket_;
     RadialMenu radial_;
     std::string error_;

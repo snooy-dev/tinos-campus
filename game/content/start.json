@@ -69,6 +69,65 @@
       }
     },
     {
+      "id": "campus-guide",
+      "type": "actor",
+      "owner": null,
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          0.6,
+          0,
+          -0.85
+        ],
+        "rotation": [
+          0.9063078,
+          0,
+          0.4226183,
+          0
+        ],
+        "scale": [
+          0.93,
+          0.93,
+          0.93
+        ]
+      },
+      "properties": {}
+    },
+    {
+      "id": "campus-guide-mesh",
+      "type": "mesh_component",
+      "owner": "campus-guide",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "asset": "tino.glb",
+        "color": [
+          0.72,
+          0.92,
+          1
+        ]
+      }
+    },
+    {
       "id": "view-camera",
       "type": "camera_component",
       "owner": "view",
