@@ -16,6 +16,8 @@ export struct ApplicationState
     bool close_requested = true;
 };
 
+export enum class CursorMode { Free, Gameplay, EditorNavigation };
+
 // Owned exclusively by Engine; only one Application may exist per process.
 // Window lifecycle and events belong to the main thread; the renderer owns the context.
 export class Application
@@ -34,6 +36,7 @@ public:
     [[nodiscard]] GLFWwindow* Window() const { return window_; }
     // Requires successful initialization; called on the main thread.
     ApplicationState ProcessEvents();
+    void SetCursorMode(CursorMode mode);
     [[nodiscard]] Input SampleInput(bool gameplay_paused = false);
     [[nodiscard]] UiInput SampleUiInput();
     void WaitEvents();
@@ -46,11 +49,10 @@ private:
     const std::thread::id owner_thread_{ std::this_thread::get_id() };
     GLFWwindow* window_ = nullptr;
     ApplicationState state_;
-    bool orbiting_ = false;
-    bool orbit_blocked_until_release_ = false;
+    struct CursorPosition { double x = 0.0, y = 0.0; };
+    CursorMode cursor_mode_ = CursorMode::Free;
+    std::optional<CursorPosition> last_orbit_position_;
     std::vector<UiEvent> ui_events_;
     bool key_pressed_ = false;
-    double cursor_x_ = 0.0;
-    double cursor_y_ = 0.0;
     double scroll_y_ = 0.0;
 };

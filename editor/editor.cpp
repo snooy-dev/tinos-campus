@@ -341,6 +341,7 @@ std::expected<void, std::string> Run()
             if (toggle_preview)
             {
                 preview.reset();
+                app.SetCursorMode(CursorMode::Free);
                 (void)app.SampleInput(true);
                 glfwSetWindowTitle(app.Window(), "Tino's Campus Editor");
             }
@@ -353,6 +354,7 @@ std::expected<void, std::string> Run()
                     float(state.framebuffer_width) / state.framebuffer_height,
                     input, app.SampleUiInput());
                 gameplay_paused = frame.gameplay_paused;
+                app.SetCursorMode(frame.capture_cursor ? CursorMode::Gameplay : CursorMode::Free);
                 renderer.SubmitFrame({ state.framebuffer_width, state.framebuffer_height, std::move(frame.render) }).Wait();
                 continue;
             }
@@ -392,6 +394,7 @@ std::expected<void, std::string> Run()
                     navigating = false;
                     gameplay_paused = true;
                     reset_preview_time = true;
+                    app.SetCursorMode(CursorMode::Free);
                     (void)app.SampleInput(true);
                     glfwSetWindowTitle(app.Window(), "Tino's Campus - Game Preview (F5 to return)");
                     ImGui::EndFrame();
@@ -439,6 +442,7 @@ std::expected<void, std::string> Run()
         navigating = navigating && state.focused &&
             glfwGetMouseButton(app.Window(), GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
         auto& camera = doc.camera_scene.GetDefaultCameraActor();
+        app.SetCursorMode(navigating ? CursorMode::EditorNavigation : CursorMode::Free);
         const auto flight = app.SampleInput(!navigating);
         if (navigating)
             MoveCamera(camera, flight, io.DeltaTime);

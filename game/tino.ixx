@@ -52,11 +52,11 @@ public:
         if (!room_heading_ && (input_.orbit_x != 0.0 || input_.orbit_y != 0.0))
         {
             constexpr float sensitivity = glm::radians(0.2f);
-            constexpr float pitch_limit = glm::radians(80.0f);
+            constexpr float overhead_pitch = glm::radians(-90.0f);
             camera_yaw_ = std::remainder(camera_yaw_ - static_cast<float>(input_.orbit_x) * sensitivity,
                 2.0f * std::numbers::pi_v<float>);
             pitch_ = std::clamp(pitch_ - static_cast<float>(input_.orbit_y) * sensitivity,
-                -pitch_limit, pitch_limit);
+                overhead_pitch, 0.0f);
             arm_->SetOrbit(camera_yaw_, pitch_);
         }
 
