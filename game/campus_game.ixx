@@ -48,8 +48,7 @@ public:
         }
         auto logo = ui_assets.LoadUiImage(*content / L"ui" / L"title_logo.png");
         if (!logo) return std::unexpected(logo.error());
-        auto prompt = ui_assets.CreateUiText(L"Jua", 28.0f, L"Press Any Key",
-            *content / L"ui" / L"fonts" / L"Jua-Regular.ttf");
+        auto prompt = campus_ui::CreateText(ui_assets, *content, 28.0f, L"Press Any Key");
         if (!prompt) return std::unexpected(prompt.error());
 
         if (auto started = StartPreview(std::move(level), *content, *content / L"start.json", services, ui_assets);
@@ -107,20 +106,22 @@ public:
             return initialized;
         constexpr std::array labels{
             std::pair{ L"E", 15.0f }, std::pair{ L"B", 15.0f }, std::pair{ L"!", 16.0f },
-            std::pair{ L"클릭", 14.0f }, std::pair{ L"Q / E", 14.0f },
+            std::pair{ L"Enter", 14.0f }, std::pair{ L"Q", 14.0f },
             std::pair{ L"R", 15.0f }, std::pair{ L"X", 15.0f },
             std::pair{ L"문 열기", 19.0f }, std::pair{ L"문을 열 수 없습니다", 19.0f },
             std::pair{ L"앉기", 19.0f }, std::pair{ L"일어나기", 19.0f },
             std::pair{ L"건물 배치", 19.0f }, std::pair{ L"건물 철거", 19.0f },
-            std::pair{ L"설치", 16.0f }, std::pair{ L"회전", 16.0f },
+            std::pair{ L"설치", 16.0f }, std::pair{ L"왼쪽 회전", 16.0f },
             std::pair{ L"다음 모델", 16.0f }, std::pair{ L"철거 모드", 16.0f },
-            std::pair{ L"철거", 16.0f }, std::pair{ L"배치 모드", 16.0f }, std::pair{ L"종료", 16.0f }
+            std::pair{ L"철거", 16.0f }, std::pair{ L"배치 모드", 16.0f }, std::pair{ L"종료", 16.0f }, std::pair{ L"Esc", 14.0f },
+            std::pair{ L"일시정지", 16.0f }, std::pair{ L"I", 14.0f },
+            std::pair{ L"가방", 16.0f }, std::pair{ L"Tab", 14.0f }, std::pair{ L"메뉴", 16.0f }, std::pair{ L"오른쪽 회전", 16.0f }
         };
         static_assert(labels.size() == static_cast<std::size_t>(HudLabel::Count));
         for (std::size_t index = 0; index < labels.size(); ++index)
         {
             const auto& [caption, size] = labels[index];
-            auto texture = ui_assets.CreateUiText(L"Segoe UI", size, caption);
+            auto texture = campus_ui::CreateText(ui_assets, content, size, caption);
             if (!texture) return std::unexpected(texture.error());
             hud_labels_[index] = std::move(*texture);
         }
@@ -173,7 +174,10 @@ public:
             if (!was_pocket_open && !pocket_.Open())
                 menu_.Update(ui_input);
         }
+        bool apply_from_toolbar = false;
+        bool pointer_on_toolbar = false;
         const bool paused = menu_.Paused() || pocket_.Open();
+        if (paused || radial.captured || transition_.Active()) workshop_interaction_.Reset();
         if (!was_paused && !paused && !radial.captured)
         {
             elapsed_world_ += delta_seconds;
@@ -192,7 +196,27 @@ public:
             }
             else
             {
+                const bool was_building = buildings_.Active();
                 buildings_.HandleKeys(active_name_, ui_input);
+                if (!was_building || !buildings_.Active()) placement_cursor_.reset();
+                if (buildings_.Active() && can_build)
+                {
+                    const auto toolbar = LayoutWorkshop(ui_input.window, buildings_.Demolishing());
+                    pointer_on_toolbar = PlacementPointerBlocked(ui_input, toolbar.bounds);
+                    auto pointer = ui_input;
+                    std::erase_if(pointer.events, [](const auto& event) {
+                        return event.type != UiEventType::Press && event.type != UiEventType::Release &&
+                            event.type != UiEventType::Cancel;
+                    });
+                    const auto action = workshop_interaction_.Update(toolbar.buttons, pointer);
+                    if (action.button)
+                    {
+                        const auto command = WorkshopControls(toolbar.demolishing)[action.button - 1].command;
+                        if (command == UiEventType::Activate) apply_from_toolbar = true;
+                        else buildings_.HandleAction(command);
+                    }
+                }
+                else workshop_interaction_.Reset();
                 if (!buildings_.Active() && ui_input.focused &&
                     std::ranges::contains(ui_input.events, UiEventType::Interact, &UiEvent::type))
                     Interact();
@@ -248,8 +272,23 @@ public:
             workshop = LayoutWorkshop(ui_input.window, buildings_.Demolishing());
 
         std::optional<PlacementPreview> building_preview;
-        if (!was_paused && !radial.captured && workshop && !PlacementPointerBlocked(ui_input, workshop->bounds))
-            building_preview = buildings_.Update(scene, view_projection, ui_input, player, world_curve);
+        if (!was_paused && !radial.captured && workshop)
+        {
+            auto placement = ui_input;
+            if (pointer_on_toolbar || PlacementPointerBlocked(ui_input, workshop->bounds))
+            {
+                std::erase_if(placement.events, [](const auto& event) {
+                    return event.type == UiEventType::Press || event.type == UiEventType::Release;
+                });
+                placement.pointer_available = placement.pointer_available && placement_cursor_.has_value();
+                placement.cursor = placement_cursor_.value_or(UiPoint{});
+                buildings_.CancelClick();
+            }
+            else if (ui_input.focused && ui_input.pointer_available)
+                placement_cursor_ = ui_input.cursor;
+            if (apply_from_toolbar) placement.events.push_back({ UiEventType::Activate });
+            building_preview = buildings_.Update(scene, view_projection, placement, player, world_curve);
+        }
         else
             buildings_.CancelClick();
         RenderData frame{ view_projection, scene.CollectRenderItems(), eye };
@@ -289,11 +328,9 @@ public:
         else
         {
             frame.ui = menu_.Draw(ui_input.window);
-            if (!paused)
-                pocket_.DrawLauncher(frame.ui);
             if (workshop)
                 DrawWorkshop(frame.ui, *workshop);
-            else if (!menu_.Paused())
+            if (!menu_.Paused())
                 DrawInteractionPrompt(frame.ui);
         }
         const bool capture_cursor = !paused && !radial_.Open() && !workshop;
@@ -572,9 +609,9 @@ private:
 
     enum class HudLabel
     {
-        Interact, Build, Alert, Click, Rotate, Next, SwitchMode,
+        Interact, Build, Alert, Confirm, RotateLeft, Next, SwitchMode,
         OpenDoor, DoorError, Sit, Stand, BuildMode, DemolishMode,
-        Place, Turn, NextModel, ToDemolish, Demolish, ToBuild, Exit, Count
+        Place, TurnLeft, NextModel, ToDemolish, Demolish, ToBuild, Exit, Escape, Pause, Pocket, Bag, Tab, Menu, TurnRight, Count
     };
 
     struct HudHint
@@ -583,60 +620,49 @@ private:
         HudLabel action;
     };
 
-    static constexpr std::array kBuildHints{
-        HudHint{ HudLabel::Click, HudLabel::Place }, HudHint{ HudLabel::Rotate, HudLabel::Turn },
-        HudHint{ HudLabel::Next, HudLabel::NextModel }, HudHint{ HudLabel::SwitchMode, HudLabel::ToDemolish },
-        HudHint{ HudLabel::Build, HudLabel::Exit }
+    struct WorkshopControl
+    {
+        HudLabel key;
+        HudLabel label;
+        UiEventType command;
     };
-    static constexpr std::array kDemolishHints{
-        HudHint{ HudLabel::Click, HudLabel::Demolish }, HudHint{ HudLabel::SwitchMode, HudLabel::ToBuild },
-        HudHint{ HudLabel::Build, HudLabel::Exit }
+
+    static constexpr std::array kBuildControls{
+        WorkshopControl{ HudLabel::Confirm, HudLabel::Place, UiEventType::Activate },
+        WorkshopControl{ HudLabel::RotateLeft, HudLabel::TurnLeft, UiEventType::RotateLeft },
+        WorkshopControl{ HudLabel::Interact, HudLabel::TurnRight, UiEventType::Interact },
+        WorkshopControl{ HudLabel::Next, HudLabel::NextModel, UiEventType::NextBuilding },
+        WorkshopControl{ HudLabel::SwitchMode, HudLabel::ToDemolish, UiEventType::DemolishMode },
+        WorkshopControl{ HudLabel::Build, HudLabel::Exit, UiEventType::BuildMode }
     };
+    static constexpr std::array kDemolishControls{
+        WorkshopControl{ HudLabel::Confirm, HudLabel::Demolish, UiEventType::Activate },
+        WorkshopControl{ HudLabel::SwitchMode, HudLabel::ToBuild, UiEventType::DemolishMode },
+        WorkshopControl{ HudLabel::Build, HudLabel::Exit, UiEventType::BuildMode }
+    };
+
+    [[nodiscard]] static std::span<const WorkshopControl> WorkshopControls(bool demolishing)
+    {
+        return demolishing ? std::span<const WorkshopControl>{ kDemolishControls }
+            : std::span<const WorkshopControl>{ kBuildControls };
+    }
 
     struct WorkshopHud
     {
         UiRect bounds;
         float scale;
-        std::span<const HudHint> hints;
-        std::size_t columns;
+        std::vector<UiButton> buttons;
         bool demolishing;
     };
-
-    static constexpr float kHintGap = 16;
-    static constexpr float kHintRowHeight = 32;
-    static constexpr float kHintPadding = 14;
-    static constexpr float kHudMargin = 24;
 
     [[nodiscard]] const UiTextureHandle& HudTexture(HudLabel label) const
     {
         return hud_labels_[static_cast<std::size_t>(label)];
     }
 
-    [[nodiscard]] float KeyWidth(HudLabel key) const
+    [[nodiscard]] campus_ui::Hint Hint(HudHint hint) const
     {
-        return std::max(26.0f, HudTexture(key)->Size().width + 14);
-    }
-
-    [[nodiscard]] float HintWidth(HudHint hint) const
-    {
-        return KeyWidth(hint.key) + 8 + HudTexture(hint.action)->Size().width;
-    }
-
-    [[nodiscard]] float RowWidth(std::span<const HudHint> hints) const
-    {
-        float width = 0;
-        for (const auto hint : hints)
-            width += HintWidth(hint) + kHintGap;
-        return hints.empty() ? 0 : width - kHintGap;
-    }
-
-    void DrawHint(UiFrame& frame, HudHint hint, UiPoint left, float scale, UiColor accent) const
-    {
-        const float key_width = KeyWidth(hint.key) * scale;
-        campus_ui::Fill(frame, { left.x, left.y - 13 * scale, key_width, 26 * scale }, accent, 7 * scale);
-        campus_ui::Text(frame, HudTexture(hint.key), { left.x + key_width / 2, left.y }, scale);
-        const auto& action = HudTexture(hint.action);
-        campus_ui::Text(frame, action, { left.x + key_width + (8 + action->Size().width / 2) * scale, left.y }, scale);
+        return { HudTexture(hint.key), HudTexture(hint.action) };
     }
 
     [[nodiscard]] std::optional<HudHint> InteractionHint() const
@@ -655,64 +681,95 @@ private:
         return {};
     }
 
+    [[nodiscard]] std::array<campus_ui::Hint, 3> GeneralHints() const
+    {
+        return { Hint({ HudLabel::Pocket, HudLabel::Bag }), Hint({ HudLabel::Tab, HudLabel::Menu }),
+            Hint({ HudLabel::Escape, HudLabel::Pause }) };
+    }
+
     void DrawInteractionPrompt(UiFrame& frame) const
     {
-        const auto hint = InteractionHint();
-        if (!hint) return;
-        const float width = HintWidth(*hint) + 2 * kHintPadding;
-        const float scale = std::min(campus_ui::Scale(frame.window), frame.window.width / (width + 2 * kHudMargin));
-        const auto box = PlaceUi(frame.window, { width * scale, 46 * scale }, UiAnchor::BottomLeft,
-            { (frame.window.width - width * scale) / 2, -kHudMargin * scale });
-        campus_ui::Fill(frame, { box.x, box.y + 4 * scale, box.width, box.height }, campus_ui::shadow, 14 * scale);
-        campus_ui::Fill(frame, box, campus_ui::paper, 14 * scale);
-        DrawHint(frame, *hint, { box.x + kHintPadding * scale, box.y + box.height / 2 }, scale,
-            hint->key == HudLabel::Alert ? campus_ui::alert : campus_ui::honey);
+        std::vector<campus_ui::Hint> hints;
+        if (!buildings_.Active())
+            if (const auto interaction = InteractionHint()) hints.push_back(Hint(*interaction));
+        const auto general = GeneralHints();
+        hints.insert(hints.end(), general.begin(), general.end());
+        campus_ui::DrawHints(frame, hints, campus_ui::LayoutHints(frame.window, hints));
     }
 
     [[nodiscard]] WorkshopHud LayoutWorkshop(UiSize window, bool demolishing) const
     {
-        const auto hints = demolishing ? std::span<const HudHint>{ kDemolishHints } : std::span<const HudHint>{ kBuildHints };
-        const float scale = campus_ui::Scale(window);
-        const float width = RowWidth(hints) + 2 * kHintPadding;
-        const auto columns = (width + 2 * kHudMargin) * scale <= window.width ? hints.size() : (hints.size() + 1) / 2;
-        const auto second_row = hints.subspan(columns);
-        const float panel_width = std::max(RowWidth(hints.first(columns)), RowWidth(second_row)) + 2 * kHintPadding;
-        const float panel_height = 54 + (second_row.empty() ? kHintRowHeight : 2 * kHintRowHeight);
-        const float fit = std::min(scale, window.width / (panel_width + 2 * kHudMargin));
-        const auto bounds = PlaceUi(window, { panel_width * fit, panel_height * fit }, UiAnchor::BottomLeft,
-            { (window.width - panel_width * fit) / 2, -kHudMargin * fit });
-        return { bounds, fit, hints, columns, demolishing };
+        const auto controls = WorkshopControls(demolishing);
+        const float available = std::max(1.0f, window.width - 48);
+        float x = 12, y = 44, width = 0;
+        WorkshopHud toolbar{ {}, campus_ui::Scale(window), {}, demolishing };
+        for (std::size_t index = 0; index < controls.size(); ++index)
+        {
+            const auto& control = controls[index];
+            const float button_width = HudTexture(control.key)->Size().width +
+                HudTexture(control.label)->Size().width + 46;
+            if (x > 12 && (x + button_width + 12) * toolbar.scale > available)
+            {
+                x = 12;
+                y += 54;
+            }
+            toolbar.buttons.push_back({ static_cast<UiButtonId>(index + 1),
+                { x, y, button_width, 44 }, HudTexture(control.label) });
+            width = std::max(width, x + button_width + 12);
+            x += button_width + 10;
+        }
+        const auto hints = GeneralHints();
+        const auto footer = campus_ui::LayoutHints(window, hints);
+        const float height = y + 56;
+        toolbar.scale = std::min({ toolbar.scale, available / width,
+            std::max(0.0f, footer.bounds.y - 40) / height });
+        toolbar.bounds = { window.width - (width + 24) * toolbar.scale,
+            footer.bounds.y - (height + 16) * toolbar.scale, width * toolbar.scale, height * toolbar.scale };
+        for (auto& button : toolbar.buttons)
+        {
+            auto& rect = button.rect;
+            rect = { toolbar.bounds.x + rect.x * toolbar.scale, toolbar.bounds.y + rect.y * toolbar.scale,
+                rect.width * toolbar.scale, rect.height * toolbar.scale };
+        }
+        return toolbar;
     }
 
-    void DrawWorkshop(UiFrame& frame, const WorkshopHud& layout) const
+    void DrawWorkshop(UiFrame& frame, const WorkshopHud& toolbar) const
     {
-        const auto& [box, scale, hints, columns, demolishing] = layout;
-        const auto accent = demolishing ? campus_ui::alert : campus_ui::honey;
-        campus_ui::Fill(frame, { box.x, box.y + 5 * scale, box.width, box.height }, campus_ui::shadow, 15 * scale);
-        campus_ui::Fill(frame, box, campus_ui::paper, 15 * scale);
-        const auto& title = HudTexture(demolishing ? HudLabel::DemolishMode : HudLabel::BuildMode);
-        const UiRect heading{ box.x + 8 * scale, box.y + 8 * scale, box.width - 16 * scale, 32 * scale };
-        campus_ui::Fill(frame, heading, accent, 8 * scale);
-        campus_ui::Text(frame, title, { box.x + box.width / 2, heading.y + heading.height / 2 }, scale);
-
-        float y = box.y + 62 * scale;
-        for (const auto row : { hints.first(columns), hints.subspan(columns) })
+        using namespace campus_ui;
+        const auto scale = toolbar.scale;
+        if (scale <= 0) return;
+        const auto box = toolbar.bounds;
+        Fill(frame, { box.x, box.y + 4 * scale, box.width, box.height }, shadow, 22 * scale);
+        Fill(frame, box, paper, 22 * scale);
+        Text(frame, HudTexture(toolbar.demolishing ? HudLabel::DemolishMode : HudLabel::BuildMode),
+            { box.x + box.width / 2, box.y + 22 * scale }, scale, teal);
+        const auto controls = WorkshopControls(toolbar.demolishing);
+        for (std::size_t index = 0; index < toolbar.buttons.size(); ++index)
         {
-            float x = box.x + (box.width - RowWidth(row) * scale) / 2;
-            for (const auto hint : row)
-            {
-                DrawHint(frame, hint, { x, y }, scale, campus_ui::honey);
-                x += (HintWidth(hint) + kHintGap) * scale;
-            }
-            y += kHintRowHeight * scale;
+            const auto& button = toolbar.buttons[index];
+            const auto rect = button.rect;
+            const bool pressed = workshop_interaction_.Pressed(button.id);
+            Fill(frame, { rect.x, rect.y + (pressed ? 0 : 3) * scale, rect.width, rect.height },
+                ink, rect.height / 2);
+            Fill(frame, rect, pressed ? ink : workshop_interaction_.Hovered(button.id) ? honey : teal,
+                rect.height / 2);
+            const auto& key = HudTexture(controls[index].key);
+            const float key_width = (key->Size().width + 16) * scale;
+            const float center_y = rect.y + rect.height / 2;
+            Fill(frame, { rect.x + 10 * scale, center_y - 14 * scale, key_width, 28 * scale }, paper, 8 * scale);
+            Text(frame, key, { rect.x + 10 * scale + key_width / 2, center_y }, scale, ink);
+            Text(frame, button.label, { rect.x + 18 * scale + key_width + button.label->Size().width * scale / 2,
+                center_y }, scale, workshop_interaction_.Hovered(button.id) && !pressed ? ink : paper);
         }
     }
 
     [[nodiscard]] bool PlacementPointerBlocked(const UiInput& input, UiRect workshop) const
     {
+        const auto hints = GeneralHints();
+        const auto footer = campus_ui::LayoutHints(input.window, hints).bounds;
         const auto on_hud = [&](UiPoint cursor) {
-            return workshop.Contains(cursor) || menu_.PointerOverControl(input.window, cursor) ||
-                pocket_.PointerOverLauncher(input.window, cursor);
+            return workshop.Contains(cursor) || footer.Contains(cursor);
         };
         return on_hud(input.cursor) || std::ranges::any_of(input.events, [&](const auto& event) {
             return (event.type == UiEventType::Press || event.type == UiEventType::Release) && on_hud(event.cursor);
@@ -735,6 +792,8 @@ private:
     const scene_links::Door* failed_door_ = nullptr;
     std::array<UiTextureHandle, static_cast<std::size_t>(HudLabel::Count)> hud_labels_;
     BuildingPlacement buildings_;
+    UiInteraction workshop_interaction_;
+    std::optional<UiPoint> placement_cursor_;
     CampusMenu menu_;
     PocketInventory pocket_;
     RadialMenu radial_;
