@@ -177,7 +177,11 @@ public:
         {
             const glm::vec2 forward{ -view[0][2], -view[2][2] };
             if (glm::dot(forward, forward) > 0.0001f)
-                world_curve = { { player.x, player.z }, glm::normalize(forward), 4.0f, .035f, 19.0f };
+            {
+                const bool campus = active_name_ == "start.json";
+                world_curve = { { player.x, player.z }, glm::normalize(forward), 4.0f,
+                    campus ? .014f : .035f, campus ? 12.0f : 19.0f };
+            }
         }
         const bool can_place = buildings_.Available(active_name_);
         std::optional<WorkshopHud> workshop;
@@ -435,6 +439,14 @@ private:
             auto& position = transform.position;
             if (!scene_links::Walkable(*room, position.x, previous.z)) position.x = previous.x;
             if (!scene_links::Walkable(*room, position.x, position.z)) position.z = previous.z;
+            tino.SetLocalTransform(transform);
+        }
+        else if (const auto* features = active_->features; !active_->room && features && features->walk_bounds)
+        {
+            const auto& box = *features->walk_bounds;
+            auto transform = tino.GetLocalTransform();
+            transform.position.x = std::clamp(transform.position.x, box[0], box[2]);
+            transform.position.z = std::clamp(transform.position.z, box[1], box[3]);
             tino.SetLocalTransform(transform);
         }
     }

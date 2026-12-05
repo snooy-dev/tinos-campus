@@ -3,7 +3,8 @@
     {
       "scene": "start.json",
       "seats": [],
-      "lamp": [3.13, 0, 0.82]
+      "lamp": [3.13, 0, 0.82],
+      "walk_bounds": [-42, -34, 42, 34]
     },
     {
       "scene": "library.json",
