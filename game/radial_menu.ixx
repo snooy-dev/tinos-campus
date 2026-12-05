@@ -150,7 +150,7 @@ private:
 
     static constexpr std::array kArtworkSources{
         std::pair{ L"건축", L"construction.png" },
-        std::pair{ L"포켓 인벤토리", L"pocket.png" },
+        std::pair{ L"가방", L"pocket.png" },
     };
 
     [[nodiscard]] static bool Enabled(Action action, bool can_build)
