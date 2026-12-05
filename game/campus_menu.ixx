@@ -29,7 +29,7 @@ inline constexpr UiColor empty{ .933f, .894f, .796f, 1 };
 
 [[nodiscard]] inline float Scale(UiSize window)
 {
-    return std::min({ 1.0f, window.width / 480, window.height / 390 });
+    return std::min(window.width / 1280.0f, window.height / 720.0f);
 }
 
 inline void Fill(UiFrame& frame, UiRect rect, UiColor color, float radius = 0)
