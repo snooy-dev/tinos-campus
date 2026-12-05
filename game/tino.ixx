@@ -18,7 +18,7 @@ public:
         pivot.position.y = 1.0f;
         arm_->SetLocalTransform(pivot);
         arm_->SetOrbit(camera_yaw_, pitch_);
-        camera_ = arm_->AttachCamera(6.65f);
+        camera_ = arm_->AttachCamera(3.0f);
     }
 
     [[nodiscard]] CameraComponent* GetCamera() const { return camera_; }
@@ -43,6 +43,15 @@ public:
 
     void Update(double delta_seconds) override
     {
+        if (!room_heading_ && input_.scroll_y != 0.0 && std::isfinite(input_.scroll_y))
+        {
+            const float scroll = static_cast<float>(std::clamp(input_.scroll_y, -20.0, 20.0));
+            auto transform = camera_->GetLocalTransform();
+            transform.position.z = std::clamp(transform.position.z * std::exp(-.12f * scroll),
+                kMinCameraDistance, kMaxCameraDistance);
+            camera_->SetLocalTransform(transform);
+        }
+
         if (seat_)
         {
             UpdateSeat(delta_seconds);
@@ -92,6 +101,9 @@ public:
     }
 
 private:
+    static constexpr float kMinCameraDistance = 2.0f;
+    static constexpr float kMaxCameraDistance = 6.0f;
+
     struct SeatMotion
     {
         glm::vec3 standing, seated;
