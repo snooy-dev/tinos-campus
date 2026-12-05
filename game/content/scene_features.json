@@ -42,6 +42,16 @@
         { "approach": [0.45, 0, 1.05], "position": [0.45, 0.39, 0.42], "yaw_degrees": 180 }
       ],
       "lamp": null
+    },
+    {
+      "scene": "reading_lounge.json",
+      "seats": [
+        { "approach": [-0.04, 0, -1.10], "position": [-0.04, 0.55, -1.86], "yaw_degrees": 0 },
+        { "approach": [1.14, 0, -1.10], "position": [1.14, 0.55, -1.86], "yaw_degrees": 0 },
+        { "approach": [-2.91, 0, -1.55], "position": [-2.91, 0.55, -0.72], "yaw_degrees": 180 },
+        { "approach": [2.19, 0, 0.95], "position": [2.19, 0.55, 1.84], "yaw_degrees": 180 }
+      ],
+      "lamp": null
     }
   ]
 }
