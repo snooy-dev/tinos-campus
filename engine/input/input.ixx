@@ -9,4 +9,5 @@ export struct Input
     double orbit_x = 0.0;
     double orbit_y = 0.0;
     double scroll_y = 0.0;
+    bool movement_held = false;
 };

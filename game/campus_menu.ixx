@@ -68,6 +68,12 @@ public:
         return {};
     }
 
+    void BeginPlay()
+    {
+        screen_ = Screen::Play;
+        interaction_.Reset();
+    }
+
     [[nodiscard]] bool Paused() const { return screen_ != Screen::Play; }
 
     [[nodiscard]] bool PointerOverControl(UiSize window, UiPoint cursor) const
@@ -84,8 +90,7 @@ public:
         if (action.button == Start || action.button == Resume ||
             (action.escape && screen_ == Screen::Pause))
         {
-            screen_ = Screen::Play;
-            interaction_.Reset();
+            BeginPlay();
         }
         else if (action.button == Pause || (action.escape && screen_ == Screen::Play))
         {

@@ -40,7 +40,28 @@ public:
             error_ = "content/start.json: " + opened.error();
             return std::unexpected(error_.c_str());
         }
-        return StartPreview(std::move(level), *content, *content / L"start.json", services, ui_assets);
+        Level title(*content);
+        if (const auto loaded = title.Open(*content / L"title.json", services); !loaded)
+        {
+            error_ = "content/title.json: " + loaded.error();
+            return std::unexpected(error_.c_str());
+        }
+        auto logo = ui_assets.LoadUiImage(*content / L"ui" / L"title_logo.png");
+        if (!logo) return std::unexpected(logo.error());
+        auto prompt = ui_assets.CreateUiText(L"Jua", 28.0f, L"Press Any Key",
+            *content / L"ui" / L"fonts" / L"Jua-Regular.ttf");
+        if (!prompt) return std::unexpected(prompt.error());
+
+        if (auto started = StartPreview(std::move(level), *content, *content / L"start.json", services, ui_assets);
+            !started) return started;
+        MeshComponent* greeting = nullptr;
+        for (auto* object : title.GetScene().GetLiveObjects())
+            if (object->GetLevelId() == "title-tino")
+                greeting = dynamic_cast<MeshComponent*>(object);
+        if (!greeting) return std::unexpected("Title level requires a title-tino mesh.");
+        title_.emplace(std::move(title), std::move(*logo), std::move(*prompt), greeting);
+        menu_.BeginPlay();
+        return {};
     }
 
     std::expected<void, const char*> StartPreview(Level level, const std::filesystem::path& content,
@@ -111,6 +132,21 @@ public:
     GameFrame Update(double delta_seconds, float aspect_ratio, const Input& input,
         const UiInput& ui_input) override
     {
+        if (title_)
+        {
+            const bool ready = std::exchange(title_->ready, true);
+            if (ready && ui_input.focused && ui_input.key_pressed && !transition_.Active())
+                transition_.Begin();
+            if (!transition_.Update(std::min(delta_seconds, 0.05)))
+                return { DrawTitle(delta_seconds, aspect_ratio, ui_input.window), true };
+
+            title_.reset();
+            suppress_title_movement_ = input.movement_held;
+            delta_seconds = 0;
+        }
+        if (ui_input.focused && !input.movement_held)
+            suppress_title_movement_ = false;
+
         const bool was_paused = menu_.Paused() || pocket_.Open();
         const bool can_build = buildings_.Available(active_name_);
         const auto radial = !was_paused && !transition_.Active()
@@ -144,7 +180,7 @@ public:
             cloud_offset_ = std::fmod(cloud_offset_ + static_cast<float>(delta_seconds) * 0.0035f, 1.0f);
             if (transition_.Active())
             {
-                if (transition_.Update(std::min(delta_seconds, 0.05)))
+                if (transition_.Update(std::min(delta_seconds, 0.05)) && pending_door_)
                 {
                     if (const auto arrived = Travel(*pending_door_); !arrived)
                     {
@@ -163,7 +199,13 @@ public:
                 if (!transition_.Active())
                 {
                     UpdateRoomCamera(input, ui_input);
-                    MovePlayer(input, delta_seconds);
+                    auto player_input = input;
+                    if (suppress_title_movement_)
+                    {
+                        player_input.move_right = 0;
+                        player_input.move_forward = 0;
+                    }
+                    MovePlayer(player_input, delta_seconds);
                 }
             }
         }
@@ -228,25 +270,17 @@ public:
         }
         else
         {
-            sun_cycle::ApplySunCycle(frame, hour, player);
+            LightOutdoor(frame, camera, view, aspect_ratio, hour, player);
             frame.fog.density *= fog_strength;
             frame.fog.time = static_cast<float>(elapsed_world_);
             frame.sky_atmosphere.cloud_offset = cloud_offset_;
-            const auto sky_projection = camera.GetProjectionMode() == ProjectionMode::Perspective
-                ? camera.GetProjectionMatrix(aspect_ratio)
-                : glm::perspective(glm::radians(60.0f), aspect_ratio, 0.1f, 10.0f);
-            frame.sky_view_projection = sky_projection * glm::mat4(glm::mat3(view));
-            frame.sky_enabled = true;
         }
         if (const auto* features = active_->features; features && features->lamp)
             street_lamp::AddToFrame(frame, lamp_mesh_, ToVector(*features->lamp), hour);
         if (transition_.Active())
         {
             frame.ui.window = ui_input.window;
-            const auto window = ui_input.window;
-            const float radius = std::hypot(window.width, window.height) * 0.5f + 1.0f;
-            frame.ui.quads.push_back({ { 0, 0, window.width, window.height },
-                { 0, 0, 0, 1 }, {}, 0, radius * transition_.Openness() });
+            DrawTransition(frame.ui);
         }
         else if (radial_.Open())
             frame.ui = radial_.Draw(ui_input.window, can_place);
@@ -267,6 +301,7 @@ public:
     }
     void Shutdown() override
     {
+        title_.reset();
         buildings_ = {};
         active_ = nullptr;
         scenes_.clear();
@@ -275,6 +310,69 @@ public:
     }
 
 private:
+    struct TitleScene
+    {
+        Level level;
+        UiTextureHandle logo, prompt;
+        MeshComponent* greeting;
+        double seconds = 0;
+        bool ready = false;
+    };
+
+    static void LightOutdoor(RenderData& frame, const CameraComponent& camera, const glm::mat4& view,
+        float aspect_ratio, double hour, glm::vec3 shadow_center)
+    {
+        sun_cycle::ApplySunCycle(frame, hour, shadow_center);
+        const auto sky_projection = camera.GetProjectionMode() == ProjectionMode::Perspective
+            ? camera.GetProjectionMatrix(aspect_ratio)
+            : glm::perspective(glm::radians(60.0f), aspect_ratio, 0.1f, 10.0f);
+        frame.sky_view_projection = sky_projection * glm::mat4(glm::mat3(view));
+        frame.sky_enabled = true;
+    }
+
+    void DrawTransition(UiFrame& frame) const
+    {
+        const auto window = frame.window;
+        const float radius = std::hypot(window.width, window.height) * 0.5f + 1.0f;
+        frame.quads.push_back({ { 0, 0, window.width, window.height },
+            { 0, 0, 0, 1 }, {}, 0, radius * transition_.Openness() });
+    }
+
+    RenderData DrawTitle(double delta_seconds, float aspect_ratio, UiSize window)
+    {
+        auto& title = *title_;
+        title.seconds += delta_seconds;
+        title.greeting->SetAnimationTime(title.seconds);
+        auto& scene = title.level.GetScene();
+        const auto& camera = scene.GetActiveCamera();
+        const auto view = camera.GetViewMatrix();
+        const auto eye = camera.GetProjectionMode() == ProjectionMode::Perspective
+            ? glm::vec4(glm::vec3(camera.GetWorldMatrix()[3]), 1.0f)
+            : glm::vec4(view[0][2], view[1][2], view[2][2], 0.0f);
+        RenderData frame{ camera.GetProjectionMatrix(aspect_ratio) * view, scene.CollectRenderItems(), eye };
+        LightOutdoor(frame, camera, view, aspect_ratio, 10.0, { 2, 0, -5.5f });
+        frame.fog.time = static_cast<float>(title.seconds);
+        frame.sky_atmosphere.cloud_offset = static_cast<float>(std::fmod(title.seconds * 0.0035, 1.0));
+
+        frame.ui.window = window;
+        const auto logo = title.logo->Size();
+        const float logo_scale = std::min(window.width * .56f / logo.width, window.height * .42f / logo.height);
+        campus_ui::Text(frame.ui, title.logo, { window.width * .5f, window.height * .24f },
+            logo_scale, campus_ui::white);
+
+        const auto prompt = title.prompt->Size();
+        const float prompt_scale = std::min(window.width * .6f / prompt.width, window.height / 720.0f);
+        const UiPoint center{ window.width * .5f, window.height * .87f };
+        auto shadow = campus_ui::ink;
+        shadow[3] = .3f;
+        campus_ui::Text(frame.ui, title.prompt,
+            { center.x, center.y + prompt_scale }, prompt_scale, shadow);
+        campus_ui::Text(frame.ui, title.prompt, center, prompt_scale, campus_ui::white);
+        if (transition_.Active())
+            DrawTransition(frame.ui);
+        return frame;
+    }
+
     struct LoadedScene
     {
         Level level;
@@ -631,6 +729,8 @@ private:
     LoadedScene* active_ = nullptr;
     std::string active_name_;
     SceneTransition transition_;
+    std::optional<TitleScene> title_;
+    bool suppress_title_movement_ = false;
     const scene_links::Door* pending_door_ = nullptr;
     const scene_links::Door* failed_door_ = nullptr;
     std::array<UiTextureHandle, static_cast<std::size_t>(HudLabel::Count)> hud_labels_;

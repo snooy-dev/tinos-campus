@@ -53,5 +53,6 @@ private:
     CursorMode cursor_mode_ = CursorMode::Free;
     std::optional<CursorPosition> last_orbit_position_;
     std::vector<UiEvent> ui_events_;
+    bool key_pressed_ = false;
     double scroll_y_ = 0.0;
 };

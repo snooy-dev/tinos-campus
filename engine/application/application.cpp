@@ -71,6 +71,7 @@ std::expected<void, const char*> Application::Initialize(bool enable_game_ui)
             if (!app.state_.focused)
             {
                 app.ui_events_.clear();
+                app.key_pressed_ = false;
                 app.ui_events_.push_back({ UiEventType::Cancel });
                 app.scroll_y_ = 0.0;
             }
@@ -83,6 +84,7 @@ std::expected<void, const char*> Application::Initialize(bool enable_game_ui)
             if (app.state_.minimized)
             {
                 app.ui_events_.clear();
+                app.key_pressed_ = false;
                 app.ui_events_.push_back({ UiEventType::Cancel });
                 app.scroll_y_ = 0.0;
             }
@@ -115,6 +117,7 @@ std::expected<void, const char*> Application::Initialize(bool enable_game_ui)
                     return;
                 }
                 if (action != GLFW_PRESS) return;
+                app.key_pressed_ = true;
                 switch (key)
                 {
                 case GLFW_KEY_TAB:
@@ -191,6 +194,7 @@ void Application::Shutdown()
     cursor_mode_ = CursorMode::Free;
     last_orbit_position_.reset();
     ui_events_.clear();
+    key_pressed_ = false;
     scroll_y_ = 0.0;
 }
 
@@ -252,12 +256,18 @@ Input Application::SampleInput(bool gameplay_paused)
         }
         last_orbit_position_ = position;
     }
-    if (active && !gameplay_paused)
+    if (active)
     {
         const auto down = [this](int key) { return glfwGetKey(window_, key) == GLFW_PRESS; };
-        input.move_right = down(GLFW_KEY_D) - down(GLFW_KEY_A);
-        input.move_forward = down(GLFW_KEY_W) - down(GLFW_KEY_S);
-        input.scroll_y = scroll_y;
+        const bool left = down(GLFW_KEY_A), right = down(GLFW_KEY_D);
+        const bool forward = down(GLFW_KEY_W), backward = down(GLFW_KEY_S);
+        input.movement_held = left || right || forward || backward;
+        if (!gameplay_paused)
+        {
+            input.move_right = right - left;
+            input.move_forward = forward - backward;
+            input.scroll_y = scroll_y;
+        }
     }
     return input;
 }
@@ -273,7 +283,7 @@ UiInput Application::SampleUiInput()
         width > 0 && height > 0 && state_.framebuffer_width > 0 && state_.framebuffer_height > 0;
     return { { static_cast<float>(width), static_cast<float>(height) },
         { static_cast<float>(x), static_cast<float>(y) }, focused && cursor_mode_ == CursorMode::Free,
-        focused, std::exchange(ui_events_, {}) };
+        focused, std::exchange(ui_events_, {}), std::exchange(key_pressed_, false) };
 }
 
 void Application::WaitEvents()

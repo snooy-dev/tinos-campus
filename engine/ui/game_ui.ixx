@@ -104,6 +104,7 @@ export struct UiInput
     bool pointer_available = false;
     bool focused = false;
     std::vector<UiEvent> events;
+    bool key_pressed = false;
 };
 
 export using UiButtonId = unsigned;
