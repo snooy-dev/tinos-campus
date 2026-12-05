@@ -169,6 +169,27 @@ GameObject* Find(Scene& scene, std::string_view id)
 int main()
 {
     {
+        const scene_links::Room hall{ "lecture_hall.json", { -6, -6, 6, 8 }, {}, {},
+            { { -.62f, .23f }, { 2.18f, .46f }, { 4.98f, .69f } } };
+        Check(scene_links::FloorHeight(hall, -.63f) == 0.0f &&
+            scene_links::FloorHeight(hall, -.62f) == .23f &&
+            scene_links::FloorHeight(hall, 3.0f) == .46f &&
+            scene_links::FloorHeight(hall, 6.0f) == .69f, "match the walking height to the lecture tiers");
+        Check(scene_links::FloorHeight(scene_links::Room{}, 6.0f) == 0.0f,
+            "rooms without stairs keep a flat floor");
+    }
+    {
+        const scene_features::Seat seat{ { 1.18f, .23f, 1.248f }, { 1.76f, .78f, 1.468f }, 180.0f, true };
+        Check(scene_features::SeatDistance(seat, { .88f, .23f, 1.40f }).has_value() &&
+            scene_features::SeatDistance(seat, { 2.54f, .23f, 1.46f }).has_value() &&
+            scene_features::SeatDistance(seat, { 1.76f, .23f, 1.02f }).has_value(),
+            "lecture seating can be reached from the aisle, either side, and the front");
+        Check(!scene_features::SeatDistance(seat, { 1.76f, .23f, 1.85f }) &&
+            !scene_features::SeatDistance(seat, { 1.18f, .46f, 1.35f }) &&
+            !scene_features::SeatDistance(seat, { .62f, .23f, 1.40f }),
+            "reject sitting through the backrest, across tiers, or out of range");
+    }
+    {
         using namespace chair_push;
         const scene_links::Room room{ "test.json", { -3, -3, 3, 3 }, {}, { { 1.8f, -1, 2.4f, 1 } } };
         std::array bodies{
@@ -219,7 +240,7 @@ int main()
     } cleanup{ temp };
     Check(Require(scene_features::Read(temp)).empty(), "legacy content can omit scene features");
     const std::string configuration = R"json({"scenes":[
-        {"scene":"second_room.json","seats":[{"approach":[1,0,2],"position":[1,0.5,2],"yaw_degrees":90}],"lamp":null},
+        {"scene":"second_room.json","seats":[{"approach":[1,0,2],"position":[1,0.5,2],"yaw_degrees":90,"front_or_side":true}],"lamp":null},
         {"scene":"yard.json","seats":[],"lamp":[3,0,1]}
     ]})json";
     const auto features_path = temp / L"scene_features.json";
@@ -228,6 +249,7 @@ int main()
     const auto room = std::ranges::find(features, "second_room.json", &scene_features::Features::scene);
     Check(room != features.end() && room->seats.size() == 1 && room->seats.front().yaw_degrees == 90.0f,
         "seating follows the configured scene name");
+    Check(room->seats.front().front_or_side, "load front-or-side seat interaction");
     const auto yard = std::ranges::find(features, "yard.json", &scene_features::Features::scene);
     Check(yard != features.end() && yard->lamp == scene_links::Position{ 3, 0, 1 },
         "lamp follows the configured scene name and position");

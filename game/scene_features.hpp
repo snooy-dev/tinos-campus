@@ -1,6 +1,7 @@
 #pragma once
 
 #include "scene_links.hpp"
+#include <numbers>
 
 namespace scene_features
 {
@@ -9,14 +10,24 @@ struct Seat
     scene_links::Position approach;
     scene_links::Position position;
     float yaw_degrees = 0;
+    bool front_or_side = false;
 
     struct glaze
     {
         static constexpr auto value = glz::object("approach", &Seat::approach,
-            "position", &Seat::position, "yaw_degrees", &Seat::yaw_degrees);
+            "position", &Seat::position, "yaw_degrees", &Seat::yaw_degrees,
+            "front_or_side", &Seat::front_or_side);
     };
 };
+}
 
+template<> struct glz::meta<scene_features::Seat> : scene_features::Seat::glaze
+{
+    static constexpr bool requires_key(std::string_view key, bool) { return key != "front_or_side"; }
+};
+
+namespace scene_features
+{
 struct Chair
 {
     std::string actor;
@@ -65,8 +76,30 @@ struct Config
 
 inline bool IsValidSeat(const Seat& seat)
 {
-    return std::isfinite(seat.yaw_degrees) && std::ranges::all_of(seat.position, [](float x) { return std::isfinite(x); }) &&
+    return std::isfinite(seat.yaw_degrees) &&
+        std::ranges::all_of(seat.position, [](float x) { return std::isfinite(x); }) &&
         std::ranges::all_of(seat.approach, [](float x) { return std::isfinite(x); });
+}
+
+inline std::optional<float> SeatDistance(const Seat& seat, const scene_links::Position& standing)
+{
+    if (!seat.front_or_side)
+    {
+        const float distance = std::hypot(standing[0] - seat.approach[0],
+            standing[1] - seat.approach[1], standing[2] - seat.approach[2]);
+        if (distance < .70f) return distance;
+        return std::nullopt;
+    }
+
+    const float dx = standing[0] - seat.position[0];
+    const float dz = standing[2] - seat.position[2];
+    const float yaw = std::remainder(seat.yaw_degrees, 360.0f) * std::numbers::pi_v<float> / 180.0f;
+    const float forward = dx * std::sin(yaw) + dz * std::cos(yaw);
+    const float distance = std::hypot(dx, dz);
+    if (std::abs(standing[1] - seat.approach[1]) <= .08f &&
+        forward >= -.14f && forward <= .52f && distance <= 1.00f)
+        return distance;
+    return std::nullopt;
 }
 
 inline bool IsValidChair(const Chair& chair)

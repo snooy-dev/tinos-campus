@@ -353,6 +353,8 @@ private:
         }
         auto transform = active_->tino->GetLocalTransform();
         transform.position = ToVector(position);
+        if (const auto* room = active_->room; room && !room->floor_steps.empty())
+            transform.position.y = scene_links::FloorHeight(*room, transform.position.z);
         active_->tino->SetLocalTransform(transform);
         active_->tino->SetInput({});
         active_->level.GetScene().Update(0);
@@ -400,18 +402,18 @@ private:
 
         const auto position = active_->tino->GetLocalTransform().position;
         std::optional<scene_features::Seat> closest;
-        float best_distance = .70f;
+        float best_distance = std::numeric_limits<float>::infinity();
         const auto consider = [&](scene_features::Seat seat, const chair_push::Point& offset, float height) {
             seat.approach[0] += offset[0];
             seat.approach[1] += height;
             seat.approach[2] += offset[1];
-            const float distance = glm::distance(position, ToVector(seat.approach));
-            if (distance < best_distance)
+            seat.position[0] += offset[0];
+            seat.position[1] += height;
+            seat.position[2] += offset[1];
+            const auto distance = scene_features::SeatDistance(seat, { position.x, position.y, position.z });
+            if (distance && *distance < best_distance)
             {
-                best_distance = distance;
-                seat.position[0] += offset[0];
-                seat.position[1] += height;
-                seat.position[2] += offset[1];
+                best_distance = *distance;
                 closest = seat;
             }
         };
@@ -491,6 +493,8 @@ private:
                 { previous.x, previous.z }, { position.x, position.z }, static_cast<float>(step));
             position.x = resolved[0];
             position.z = resolved[1];
+            if (!room->floor_steps.empty())
+                position.y = scene_links::FloorHeight(*room, position.z);
             if (const auto moved = active_->push.chair)
             {
                 const auto index = *moved;

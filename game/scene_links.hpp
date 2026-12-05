@@ -6,6 +6,7 @@ namespace scene_links
 {
 using Position = std::array<float, 3>;
 using Footprint = std::array<float, 4>;
+using FloorStep = std::array<float, 2>;
 
 struct Room
 {
@@ -13,14 +14,23 @@ struct Room
     Footprint bounds;
     Position spawn;
     std::vector<Footprint> obstacles;
+    std::vector<FloorStep> floor_steps;
 
     struct glaze
     {
         static constexpr auto value = glz::object("scene", &Room::scene, "bounds", &Room::bounds,
-            "spawn", &Room::spawn, "obstacles", &Room::obstacles);
+            "spawn", &Room::spawn, "obstacles", &Room::obstacles, "floor_steps", &Room::floor_steps);
     };
 };
+}
 
+template<> struct glz::meta<scene_links::Room> : scene_links::Room::glaze
+{
+    static constexpr bool requires_key(std::string_view key, bool) { return key != "floor_steps"; }
+};
+
+namespace scene_links
+{
 struct Door
 {
     std::string from;
@@ -57,6 +67,29 @@ inline bool Walkable(const Room& room, float x, float z)
         [&](const Footprint& obstacle) { return Contains(obstacle, x, z); });
 }
 
+inline float FloorHeight(const Room& room, float z)
+{
+    float height = 0.0f;
+    for (const auto& step : room.floor_steps)
+    {
+        if (z < step[0]) break;
+        height = step[1];
+    }
+    return height;
+}
+
+inline bool ValidFloor(const Room& room)
+{
+    float previous_z = room.bounds[1];
+    for (const auto& step : room.floor_steps)
+    {
+        if (!(previous_z < step[0] && step[0] < room.bounds[3]) || !std::isfinite(step[1]))
+            return false;
+        previous_z = step[0];
+    }
+    return true;
+}
+
 inline bool IsSceneName(std::string_view name)
 {
     constexpr std::string_view allowed = "abcdefghijklmnopqrstuvwxyz0123456789_-";
@@ -75,7 +108,8 @@ inline std::expected<Links, std::string> Read(const std::filesystem::path& root)
     std::unordered_set<std::string> rooms;
     for (const auto& room : config.rooms)
         if (!IsSceneName(room.scene) || !rooms.insert(room.scene).second || !rectangle(room.bounds) ||
-            !std::ranges::all_of(room.obstacles, rectangle) || !Walkable(room, room.spawn[0], room.spawn[2]))
+            !std::ranges::all_of(room.obstacles, rectangle) || !Walkable(room, room.spawn[0], room.spawn[2]) ||
+            !ValidFloor(room))
             return std::unexpected("Invalid room in scene_links.json: " + room.scene);
     for (const auto& door : config.doors)
     {

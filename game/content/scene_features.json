@@ -1,6 +1,36 @@
 {
   "scenes": [
     {
+      "scene": "lecture_hall.json",
+      "seats": [
+        { "approach": [-5.26, 0, -1.806], "position": [-4.68, 0.55, -1.586], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [-3.83, 0, -1.653], "position": [-3.25, 0.55, -1.433], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [-1.18, 0, -1.552], "position": [-1.76, 0.55, -1.332], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [1.18, 0, -1.552], "position": [1.76, 0.55, -1.332], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [3.83, 0, -1.653], "position": [3.25, 0.55, -1.433], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [5.26, 0, -1.806], "position": [4.68, 0.55, -1.586], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [-5.26, 0.23, 0.994], "position": [-4.68, 0.78, 1.214], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [-3.83, 0.23, 1.147], "position": [-3.25, 0.78, 1.367], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [-1.18, 0.23, 1.248], "position": [-1.76, 0.78, 1.468], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [1.18, 0.23, 1.248], "position": [1.76, 0.78, 1.468], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [3.83, 0.23, 1.147], "position": [3.25, 0.78, 1.367], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [5.26, 0.23, 0.994], "position": [4.68, 0.78, 1.214], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [-5.26, 0.46, 3.794], "position": [-4.68, 1.01, 4.014], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [-3.83, 0.46, 3.947], "position": [-3.25, 1.01, 4.167], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [-1.18, 0.46, 4.048], "position": [-1.76, 1.01, 4.268], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [1.18, 0.46, 4.048], "position": [1.76, 1.01, 4.268], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [3.83, 0.46, 3.947], "position": [3.25, 1.01, 4.167], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [5.26, 0.46, 3.794], "position": [4.68, 1.01, 4.014], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [-5.26, 0.69, 6.594], "position": [-4.68, 1.24, 6.814], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [-3.83, 0.69, 6.747], "position": [-3.25, 1.24, 6.967], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [-1.18, 0.69, 6.848], "position": [-1.76, 1.24, 7.068], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [1.18, 0.69, 6.848], "position": [1.76, 1.24, 7.068], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [3.83, 0.69, 6.747], "position": [3.25, 1.24, 6.967], "yaw_degrees": 180, "front_or_side": true },
+        { "approach": [5.26, 0.69, 6.594], "position": [4.68, 1.24, 6.814], "yaw_degrees": 180, "front_or_side": true }
+      ],
+      "lamp": null
+    },
+    {
       "scene": "campus_cafe.json",
       "seats": [],
       "lamp": null,

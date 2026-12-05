@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "active_camera": "view-camera",
+  "objects": [
+    {
+      "id": "environment-mesh",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "asset": "lecture_hall/lecture_hall.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "view-camera",
+      "type": "camera_component",
+      "owner": "view",
+      "parent": null,
+      "slot": "primary_camera",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "mode": "perspective",
+        "fov_y_radians": 0.58,
+        "near_plane": 0.1,
+        "far_plane": 100
+      }
+    },
+    {
+      "id": "view",
+      "type": "camera_actor",
+      "owner": null,
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          15,
+          12.6,
+          18.4
+        ],
+        "rotation": [
+          0.9128869593339558,
+          -0.2150946318731659,
+          0.3376988651207732,
+          0.07956868299458988
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {}
+    },
+    {
+      "id": "environment",
+      "type": "actor",
+      "owner": null,
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {}
+    }
+  ]
+}
