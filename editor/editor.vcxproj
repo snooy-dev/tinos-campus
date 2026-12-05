@@ -101,6 +101,7 @@
     <ClInclude Include="..\game\sun_cycle.hpp" />
     <ClCompile Include="..\game\campus_game.ixx" />
     <ClCompile Include="..\game\campus_menu.ixx" />
+    <ClCompile Include="..\game\radial_menu.ixx" />
     <ClCompile Include="..\game\pocket_inventory.ixx" />
     <ClCompile Include="..\game\tino.ixx" />
     <ClCompile Include="..\engine\platform\windows\ui_assets_windows.cpp" />
