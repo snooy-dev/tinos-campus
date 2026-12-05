@@ -108,16 +108,15 @@ public:
             return initialized;
         constexpr std::array labels{
             std::pair{ L"E", 15.0f }, std::pair{ L"B", 15.0f }, std::pair{ L"!", 16.0f },
-            std::pair{ L"Enter", 14.0f }, std::pair{ L"Q", 14.0f },
+            std::pair{ L"Q", 14.0f },
             std::pair{ L"R", 15.0f }, std::pair{ L"X", 15.0f },
             std::pair{ L"문 열기", 19.0f }, std::pair{ L"문을 열 수 없습니다", 19.0f },
             std::pair{ L"앉기", 19.0f }, std::pair{ L"일어나기", 19.0f },
             std::pair{ L"건물 배치", 19.0f }, std::pair{ L"건물 철거", 19.0f },
             std::pair{ L"설치", 16.0f }, std::pair{ L"왼쪽 회전", 16.0f },
             std::pair{ L"다음 모델", 16.0f }, std::pair{ L"철거 모드", 16.0f },
-            std::pair{ L"철거", 16.0f }, std::pair{ L"배치 모드", 16.0f }, std::pair{ L"종료", 16.0f }, std::pair{ L"Esc", 14.0f },
-            std::pair{ L"일시정지", 16.0f }, std::pair{ L"I", 14.0f },
-            std::pair{ L"가방", 16.0f }, std::pair{ L"Tab", 14.0f }, std::pair{ L"메뉴", 16.0f }, std::pair{ L"오른쪽 회전", 16.0f },
+            std::pair{ L"철거", 16.0f }, std::pair{ L"배치 모드", 16.0f }, std::pair{ L"종료", 16.0f },
+            std::pair{ L"Tab", 14.0f }, std::pair{ L"메뉴", 16.0f }, std::pair{ L"오른쪽 회전", 16.0f },
             std::pair{ L"총장님과 대화하기", 19.0f }
         };
         static_assert(labels.size() == static_cast<std::size_t>(HudLabel::Count));
@@ -353,7 +352,7 @@ public:
                 DrawWorkshop(frame.ui, *workshop);
             if (!menu_.Paused() && !dialogue_captured)
             {
-                DrawInteractionPrompt(frame.ui);
+                DrawGameplayHints(frame);
                 if (active_->president ||
                     (active_name_ == "library.json" && restoration_stage_ != RestorationStage::Meet))
                     dialogue_.DrawObjective(frame.ui, CurrentRestorationStage());
@@ -758,9 +757,9 @@ private:
 
     enum class HudLabel
     {
-        Interact, Build, Alert, Confirm, RotateLeft, Next, SwitchMode,
+        Interact, Build, Alert, RotateLeft, Next, SwitchMode,
         OpenDoor, DoorError, Sit, Stand, BuildMode, DemolishMode,
-        Place, TurnLeft, NextModel, ToDemolish, Demolish, ToBuild, Exit, Escape, Pause, Pocket, Bag, Tab, Menu, TurnRight, Talk, Count
+        Place, TurnLeft, NextModel, ToDemolish, Demolish, ToBuild, Exit, Tab, Menu, TurnRight, Talk, Count
     };
 
     struct HudHint
@@ -771,13 +770,13 @@ private:
 
     struct WorkshopControl
     {
-        HudLabel key;
+        std::optional<HudLabel> key;
         HudLabel label;
         UiEventType command;
     };
 
     static constexpr std::array kBuildControls{
-        WorkshopControl{ HudLabel::Confirm, HudLabel::Place, UiEventType::Activate },
+        WorkshopControl{ std::nullopt, HudLabel::Place, UiEventType::Activate },
         WorkshopControl{ HudLabel::RotateLeft, HudLabel::TurnLeft, UiEventType::RotateLeft },
         WorkshopControl{ HudLabel::Interact, HudLabel::TurnRight, UiEventType::Interact },
         WorkshopControl{ HudLabel::Next, HudLabel::NextModel, UiEventType::NextBuilding },
@@ -785,7 +784,7 @@ private:
         WorkshopControl{ HudLabel::Build, HudLabel::Exit, UiEventType::BuildMode }
     };
     static constexpr std::array kDemolishControls{
-        WorkshopControl{ HudLabel::Confirm, HudLabel::Demolish, UiEventType::Activate },
+        WorkshopControl{ std::nullopt, HudLabel::Demolish, UiEventType::Activate },
         WorkshopControl{ HudLabel::SwitchMode, HudLabel::ToBuild, UiEventType::DemolishMode },
         WorkshopControl{ HudLabel::Build, HudLabel::Exit, UiEventType::BuildMode }
     };
@@ -814,38 +813,76 @@ private:
         return { HudTexture(hint.key), HudTexture(hint.action) };
     }
 
-    [[nodiscard]] std::optional<HudHint> InteractionHint() const
+    struct InteractionPrompt
+    {
+        HudHint hint;
+        glm::vec3 anchor;
+        bool beside = false;
+    };
+
+    [[nodiscard]] std::optional<InteractionPrompt> NearbyInteractionPrompt() const
     {
         const auto interaction = AvailableInteraction();
         if (std::holds_alternative<Stand>(interaction))
-            return HudHint{ HudLabel::Interact, HudLabel::Stand };
+            return InteractionPrompt{ { HudLabel::Interact, HudLabel::Stand },
+                active_->tino->GetLocalTransform().position + glm::vec3{ 0, .65f, 0 }, true };
         if (const auto* door = std::get_if<const scene_links::Door*>(&interaction))
-            return *door == failed_door_
+        {
+            const auto hint = *door == failed_door_
                 ? HudHint{ HudLabel::Alert, HudLabel::DoorError }
                 : HudHint{ HudLabel::Interact, HudLabel::OpenDoor };
-        if (std::holds_alternative<scene_features::Seat>(interaction))
-            return HudHint{ HudLabel::Interact, HudLabel::Sit };
-        if (std::holds_alternative<Actor*>(interaction))
-            return HudHint{ HudLabel::Interact, HudLabel::Talk };
-        if (buildings_.Available(active_name_))
-            return HudHint{ HudLabel::Build, HudLabel::BuildMode };
+            return InteractionPrompt{ hint, ToVector((*door)->position) + glm::vec3{ 0, 1.35f, 0 } };
+        }
+        if (const auto* seat = std::get_if<scene_features::Seat>(&interaction))
+            return InteractionPrompt{ { HudLabel::Interact, HudLabel::Sit },
+                ToVector(seat->position) + glm::vec3{ 0, .6f, 0 } };
+        if (const auto* president = std::get_if<Actor*>(&interaction))
+            return InteractionPrompt{ { HudLabel::Interact, HudLabel::Talk },
+                (*president)->GetLocalTransform().position + glm::vec3{ 0, 1.1f, 0 } };
         return {};
     }
 
-    [[nodiscard]] std::array<campus_ui::Hint, 3> GeneralHints() const
+    [[nodiscard]] std::array<campus_ui::Hint, 1> GeneralHints() const
     {
-        return { Hint({ HudLabel::Pocket, HudLabel::Bag }), Hint({ HudLabel::Tab, HudLabel::Menu }),
-            Hint({ HudLabel::Escape, HudLabel::Pause }) };
+        return { Hint({ HudLabel::Tab, HudLabel::Menu }) };
     }
 
-    void DrawInteractionPrompt(UiFrame& frame) const
+    void DrawInteractionPrompt(RenderData& frame, const InteractionPrompt& prompt) const
     {
-        std::vector<campus_ui::Hint> hints;
+        auto anchor = prompt.anchor;
+        anchor.y -= frame.world_curve.Drop(frame.world_curve.Along(anchor));
+        const auto clip = frame.view_projection * glm::vec4(anchor, 1.0f);
+        if (clip.w <= 0 || std::abs(clip.x) > clip.w || std::abs(clip.y) > clip.w || std::abs(clip.z) > clip.w)
+            return;
+
+        const auto hint = Hint(prompt.hint);
+        const auto window = frame.ui.window;
+        const auto size = campus_ui::Desired(hint);
+        const float scale = std::min({ campus_ui::Scale(window), window.width / (size.width + 16),
+            window.height / (size.height + 16) });
+        if (scale <= 0) return;
+
+        const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+        const float x = (ndc.x + 1) * .5f * window.width;
+        const float y = (1 - ndc.y) * .5f * window.height;
+        const float width = size.width * scale;
+        const float height = size.height * scale;
+        const float margin = 8 * scale;
+        const float left = prompt.beside ? x + 40 * scale : x - width / 2;
+        const float top = prompt.beside ? y - height / 2 : y - height - margin;
+        const float right_limit = std::max(margin, window.width - width - margin);
+        const float bottom_limit = std::max(margin, window.height - height - margin);
+        campus_ui::DrawHint(frame.ui, hint, { std::clamp(left, margin, right_limit),
+            std::clamp(top, margin, bottom_limit), width, height }, scale);
+    }
+
+    void DrawGameplayHints(RenderData& frame) const
+    {
         if (!buildings_.Active())
-            if (const auto interaction = InteractionHint()) hints.push_back(Hint(*interaction));
-        const auto general = GeneralHints();
-        hints.insert(hints.end(), general.begin(), general.end());
-        campus_ui::DrawHints(frame, hints, campus_ui::LayoutHints(frame.window, hints));
+            if (const auto prompt = NearbyInteractionPrompt())
+                DrawInteractionPrompt(frame, *prompt);
+        const auto hints = GeneralHints();
+        campus_ui::DrawHints(frame.ui, hints, campus_ui::LayoutHints(frame.ui.window, hints));
     }
 
     [[nodiscard]] WorkshopHud LayoutWorkshop(UiSize window, bool demolishing) const
@@ -857,8 +894,8 @@ private:
         for (std::size_t index = 0; index < controls.size(); ++index)
         {
             const auto& control = controls[index];
-            const float button_width = HudTexture(control.key)->Size().width +
-                HudTexture(control.label)->Size().width + 46;
+            const float key_width = control.key ? HudTexture(*control.key)->Size().width + 22 : 0;
+            const float button_width = key_width + HudTexture(control.label)->Size().width + 24;
             if (x > 12 && (x + button_width + 12) * toolbar.scale > available)
             {
                 x = 12;
@@ -905,13 +942,18 @@ private:
                 ink, rect.height / 2);
             Fill(frame, rect, pressed ? ink : workshop_interaction_.Hovered(button.id) ? honey : teal,
                 rect.height / 2);
-            const auto& key = HudTexture(controls[index].key);
-            const float key_width = (key->Size().width + 16) * scale;
             const float center_y = rect.y + rect.height / 2;
-            Fill(frame, { rect.x + 10 * scale, center_y - 14 * scale, key_width, 28 * scale }, paper, 8 * scale);
-            Text(frame, key, { rect.x + 10 * scale + key_width / 2, center_y }, scale, ink);
-            Text(frame, button.label, { rect.x + 18 * scale + key_width + button.label->Size().width * scale / 2,
-                center_y }, scale, workshop_interaction_.Hovered(button.id) && !pressed ? ink : paper);
+            float label_x = rect.x + rect.width / 2;
+            if (const auto key_label = controls[index].key)
+            {
+                const auto& key = HudTexture(*key_label);
+                const float key_width = (key->Size().width + 16) * scale;
+                Fill(frame, { rect.x + 10 * scale, center_y - 14 * scale, key_width, 28 * scale }, paper, 8 * scale);
+                Text(frame, key, { rect.x + 10 * scale + key_width / 2, center_y }, scale, ink);
+                label_x += (key_width + 6 * scale) / 2;
+            }
+            Text(frame, button.label, { label_x, center_y }, scale,
+                workshop_interaction_.Hovered(button.id) && !pressed ? ink : paper);
         }
     }
 

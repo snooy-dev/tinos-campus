@@ -145,7 +145,6 @@ public:
             std::pair{ L"설정", 22.0f },
             std::pair{ L"타이틀 화면으로", 22.0f },
             std::pair{ L"Esc", 14.0f },
-            std::pair{ L"Enter", 14.0f },
         };
         static_assert(labels.size() == LabelCount);
         for (std::size_t index = 0; index < labels.size(); ++index)
@@ -235,16 +234,13 @@ public:
 
         std::array<UiButton, 3> storage;
         const auto buttons = LayoutButtons(window, scale, storage);
-        const UiButton* focused = &buttons.front();
         for (const auto& button : buttons)
-        {
             DrawButton(frame, button, scale);
-            if (interaction_.Focused(button.id)) focused = &button;
+        if (!starting)
+        {
+            const std::array hints{ Hint{ labels_[EscKey], labels_[ResumeAction] } };
+            DrawHints(frame, hints, LayoutHints(window, hints));
         }
-        const std::array hints{ Hint{ labels_[EnterKey], focused->label },
-            Hint{ labels_[EscKey], labels_[ResumeAction] } };
-        const auto visible = std::span{ hints }.first(starting ? 1 : 2);
-        DrawHints(frame, visible, LayoutHints(window, visible));
         return frame;
     }
 
@@ -253,7 +249,7 @@ private:
     enum Button : UiButtonId { Start = 1, Resume, Settings, Title };
     enum Label : std::size_t
     {
-        PausedTitle, StartAction, ResumeAction, SettingsAction, TitleAction, EscKey, EnterKey, LabelCount
+        PausedTitle, StartAction, ResumeAction, SettingsAction, TitleAction, EscKey, LabelCount
     };
     static constexpr std::size_t pause_action_count = 2;
 

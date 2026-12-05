@@ -124,7 +124,6 @@ std::expected<void, const char*> Application::Initialize(bool enable_game_ui)
                     app.ui_events_.push_back({ modifiers & GLFW_MOD_SHIFT ?
                         UiEventType::ShiftTabPress : UiEventType::TabPress });
                     break;
-                case GLFW_KEY_ENTER:
                 case GLFW_KEY_SPACE:
                     app.ui_events_.push_back({ UiEventType::Activate });
                     break;
