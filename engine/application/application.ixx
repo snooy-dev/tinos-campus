@@ -49,6 +49,7 @@ private:
     bool orbiting_ = false;
     bool orbit_blocked_until_release_ = false;
     std::vector<UiEvent> ui_events_;
+    bool key_pressed_ = false;
     double cursor_x_ = 0.0;
     double cursor_y_ = 0.0;
     double scroll_y_ = 0.0;

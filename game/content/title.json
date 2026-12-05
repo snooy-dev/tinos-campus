@@ -1,0 +1,881 @@
+{
+  "schema_version": 1,
+  "active_camera": "view-camera",
+  "objects": [
+    {
+      "id": "campus-ground",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "asset": "campus/campus_basin.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "school-approach",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "asset": "campus/school_approach.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "school-main-hall",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          5.2,
+          0,
+          -5.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "asset": "buildings/main_hall.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "left-foreground-cedar",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          -2.3,
+          0,
+          1.1
+        ],
+        "rotation": [
+          0.921061,
+          0,
+          0.3894183,
+          0
+        ],
+        "scale": [
+          1.35,
+          1.35,
+          1.35
+        ]
+      },
+      "properties": {
+        "asset": "flora/cedar_mature.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "left-foreground-hardwood",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          -5.4,
+          0,
+          0.8
+        ],
+        "rotation": [
+          0.497571,
+          0,
+          0.8674232,
+          0
+        ],
+        "scale": [
+          1.04,
+          1.04,
+          1.04
+        ]
+      },
+      "properties": {
+        "asset": "campus/trees/hardwood.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "right-foreground-cedar",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          8.8,
+          0,
+          0.5
+        ],
+        "rotation": [
+          0.5816831,
+          0,
+          0.8134155,
+          0
+        ],
+        "scale": [
+          1.05,
+          1.05,
+          1.05
+        ]
+      },
+      "properties": {
+        "asset": "flora/cedar_young.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "right-foreground-hardwood",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          11.8,
+          0,
+          -1.2
+        ],
+        "rotation": [
+          0.9689124,
+          0,
+          0.247404,
+          0
+        ],
+        "scale": [
+          1.46,
+          1.46,
+          1.46
+        ]
+      },
+      "properties": {
+        "asset": "campus/trees/hardwood.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "left-midground-hardwood",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          -4.5,
+          0,
+          -8.5
+        ],
+        "rotation": [
+          0.9971888,
+          0,
+          0.0749297,
+          0
+        ],
+        "scale": [
+          1.28,
+          1.28,
+          1.28
+        ]
+      },
+      "properties": {
+        "asset": "campus/trees/hardwood.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "left-midground-cedar",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          -2.8,
+          0,
+          -9.9
+        ],
+        "rotation": [
+          0.9872273,
+          0,
+          0.1593182,
+          0
+        ],
+        "scale": [
+          1.12,
+          1.12,
+          1.12
+        ]
+      },
+      "properties": {
+        "asset": "flora/cedar_young.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "right-midground-cedar",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          7.5,
+          0,
+          -7.7
+        ],
+        "rotation": [
+          0.9553365,
+          0,
+          0.2955202,
+          0
+        ],
+        "scale": [
+          1.38,
+          1.38,
+          1.38
+        ]
+      },
+      "properties": {
+        "asset": "flora/cedar_mature.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "right-midground-hardwood",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          10.2,
+          0,
+          -8.7
+        ],
+        "rotation": [
+          0.8391923,
+          0,
+          0.5438348,
+          0
+        ],
+        "scale": [
+          1.23,
+          1.23,
+          1.23
+        ]
+      },
+      "properties": {
+        "asset": "campus/trees/hardwood.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "northwest-hardwood",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          -10.9,
+          0,
+          -17.8
+        ],
+        "rotation": [
+          0.9950042,
+          0,
+          0.0998334,
+          0
+        ],
+        "scale": [
+          1.17,
+          1.17,
+          1.17
+        ]
+      },
+      "properties": {
+        "asset": "campus/trees/hardwood.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "northwest-cedar",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          -7.7,
+          0,
+          -17.4
+        ],
+        "rotation": [
+          0.5816831,
+          0,
+          0.8134155,
+          0
+        ],
+        "scale": [
+          1.55,
+          1.55,
+          1.55
+        ]
+      },
+      "properties": {
+        "asset": "flora/cedar_mature.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "north-hardwood",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          -1.6,
+          0,
+          -17.6
+        ],
+        "rotation": [
+          0.9341238,
+          0,
+          0.3569493,
+          0
+        ],
+        "scale": [
+          1.7,
+          1.7,
+          1.7
+        ]
+      },
+      "properties": {
+        "asset": "campus/trees/hardwood.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "north-cedar",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          4.2,
+          0,
+          -18.7
+        ],
+        "rotation": [
+          0.921061,
+          0,
+          0.3894183,
+          0
+        ],
+        "scale": [
+          1.6,
+          1.6,
+          1.6
+        ]
+      },
+      "properties": {
+        "asset": "flora/cedar_mature.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "northeast-cedar",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          10.5,
+          0,
+          -18.3
+        ],
+        "rotation": [
+          0.6599831,
+          0,
+          0.7512804,
+          0
+        ],
+        "scale": [
+          1.82,
+          1.82,
+          1.82
+        ]
+      },
+      "properties": {
+        "asset": "flora/cedar_mature.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "northeast-hardwood",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          14.6,
+          0,
+          -18.5
+        ],
+        "rotation": [
+          0.9895059,
+          0,
+          0.1444924,
+          0
+        ],
+        "scale": [
+          1.24,
+          1.24,
+          1.24
+        ]
+      },
+      "properties": {
+        "asset": "campus/trees/hardwood.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "ridge-west-hardwood",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          -15,
+          0,
+          -28
+        ],
+        "rotation": [
+          0.9553365,
+          0,
+          0.2955202,
+          0
+        ],
+        "scale": [
+          1.3,
+          1.3,
+          1.3
+        ]
+      },
+      "properties": {
+        "asset": "campus/trees/hardwood_distant.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "ridge-west-cedar",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          -10,
+          0,
+          -29
+        ],
+        "rotation": [
+          0.62161,
+          0,
+          0.7833269,
+          0
+        ],
+        "scale": [
+          1.5,
+          1.5,
+          1.5
+        ]
+      },
+      "properties": {
+        "asset": "flora/cedar_mature.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "ridge-north-hardwood",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          -5,
+          0,
+          -28
+        ],
+        "rotation": [
+          0.4535961,
+          0,
+          0.8912074,
+          0
+        ],
+        "scale": [
+          1.3,
+          1.3,
+          1.3
+        ]
+      },
+      "properties": {
+        "asset": "campus/trees/hardwood_distant.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "ridge-north-cedar",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          1.2,
+          0,
+          -28
+        ],
+        "rotation": [
+          0.9944926,
+          0,
+          0.1048072,
+          0
+        ],
+        "scale": [
+          1.6,
+          1.6,
+          1.6
+        ]
+      },
+      "properties": {
+        "asset": "flora/cedar_mature.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "ridge-east-hardwood",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          7.1,
+          0,
+          -30
+        ],
+        "rotation": [
+          0.8823329,
+          0,
+          0.4706259,
+          0
+        ],
+        "scale": [
+          1.3,
+          1.3,
+          1.3
+        ]
+      },
+      "properties": {
+        "asset": "campus/trees/hardwood_distant.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "ridge-east-cedar",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          14,
+          0,
+          -28
+        ],
+        "rotation": [
+          0.9323273,
+          0,
+          0.3616154,
+          0
+        ],
+        "scale": [
+          1.5,
+          1.5,
+          1.5
+        ]
+      },
+      "properties": {
+        "asset": "flora/cedar_mature.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "view-camera",
+      "type": "camera_component",
+      "owner": "view",
+      "parent": null,
+      "slot": "primary_camera",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "mode": "perspective",
+        "fov_y_radians": 0.78,
+        "near_plane": 0.1,
+        "far_plane": 130
+      }
+    },
+    {
+      "id": "title-tino",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          2,
+          0,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.7,
+          1.7,
+          1.7
+        ]
+      },
+      "properties": {
+        "asset": "title/tino_wave.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "view",
+      "type": "camera_actor",
+      "owner": null,
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          2,
+          7.3,
+          7.75
+        ],
+        "rotation": [
+          0.9510565162951535,
+          -0.3090169943749474,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {}
+    },
+    {
+      "id": "environment",
+      "type": "actor",
+      "owner": null,
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {}
+    }
+  ]
+}
