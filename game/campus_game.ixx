@@ -226,9 +226,10 @@ public:
         if (transition_.Active())
         {
             frame.ui.window = ui_input.window;
-            auto fade = campus_ui::ink;
-            fade[3] = transition_.Opacity();
-            campus_ui::Fill(frame.ui, { 0, 0, ui_input.window.width, ui_input.window.height }, fade);
+            const auto window = ui_input.window;
+            const float radius = std::hypot(window.width, window.height) * 0.5f + 1.0f;
+            frame.ui.quads.push_back({ { 0, 0, window.width, window.height },
+                { 0, 0, 0, 1 }, {}, 0, radius * transition_.Openness() });
         }
         else if (pocket_.Open())
             frame.ui = pocket_.Draw(ui_input, can_place);

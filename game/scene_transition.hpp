@@ -22,20 +22,20 @@ public:
         }
         if (Active())
         {
-            elapsed_ += seconds;
+            elapsed_ = std::clamp(elapsed_ + seconds, 0.0, kDuration);
             if (elapsed_ >= kDuration)
                 phase_ = phase_ == Phase::Darkening ? Phase::Black : Phase::Idle;
         }
         return false;
     }
 
-    [[nodiscard]] float Opacity() const
+    [[nodiscard]] float Openness() const
     {
-        if (phase_ == Phase::Idle) return 0;
-        if (phase_ == Phase::Black) return 1;
+        if (phase_ == Phase::Idle) return 1;
+        if (phase_ == Phase::Black) return 0;
         const float t = static_cast<float>(elapsed_ / kDuration);
         const float eased = t * t * (3 - 2 * t);
-        return phase_ == Phase::Darkening ? eased : 1 - eased;
+        return phase_ == Phase::Darkening ? 1 - eased : eased;
     }
 
 private:

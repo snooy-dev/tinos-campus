@@ -10,7 +10,7 @@ std::expected<void, const char*> Renderer::InitializeUiRendering(unsigned progra
     ui_program_ = program;
     ui_uniforms_ = { glGetUniformLocation(program, "uWindow"), glGetUniformLocation(program, "uRect"),
         glGetUniformLocation(program, "uColor"), glGetUniformLocation(program, "uHasTexture"),
-        glGetUniformLocation(program, "uRadius") };
+        glGetUniformLocation(program, "uRadius"), glGetUniformLocation(program, "uCutoutRadius") };
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "uTexture"), 0);
     glGetIntegerv(GL_MAX_TEXTURE_SIZE, &ui_texture_limit_);
@@ -95,6 +95,7 @@ void Renderer::RenderUi(const UiFrame& ui, int width, int height)
         glUniform4f(ui_uniforms_.rect, quad.rect.x, quad.rect.y, quad.rect.width, quad.rect.height);
         glUniform4fv(ui_uniforms_.color, 1, quad.color.data());
         glUniform1f(ui_uniforms_.radius, quad.radius);
+        glUniform1f(ui_uniforms_.cutout_radius, quad.cutout_radius);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
     glBindVertexArray(0);
