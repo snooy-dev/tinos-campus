@@ -76,7 +76,8 @@ public:
     [[nodiscard]] virtual std::expected<UiTextureHandle, const char*> LoadUiImage(
         const std::filesystem::path& path) = 0;
     [[nodiscard]] virtual std::expected<UiTextureHandle, const char*> CreateUiText(
-        const std::wstring& family, float size, std::wstring_view text) = 0;
+        const std::wstring& family, float size, std::wstring_view text,
+        const std::filesystem::path& font_file = {}) = 0;
 };
 
 export class UiAssets final : public IUiAssets
@@ -84,7 +85,7 @@ export class UiAssets final : public IUiAssets
 public:
     std::expected<UiTextureHandle, const char*> LoadUiImage(const std::filesystem::path& path) override;
     std::expected<UiTextureHandle, const char*> CreateUiText(const std::wstring& family,
-        float size, std::wstring_view text) override;
+        float size, std::wstring_view text, const std::filesystem::path& font_file = {}) override;
 };
 
 export enum class UiEventType
