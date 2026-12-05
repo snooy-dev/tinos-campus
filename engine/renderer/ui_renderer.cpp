@@ -46,12 +46,13 @@ unsigned Renderer::UploadUiTexture(const UiTextureHandle& owner)
         while (glGetError() != GL_NO_ERROR) {}
         glGenTextures(1, &texture);
         glBindTexture(GL_TEXTURE_2D, texture);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<int>(width), static_cast<int>(height),
             0, GL_BGRA, GL_UNSIGNED_BYTE, owner->Pixels().data());
+        glGenerateMipmap(GL_TEXTURE_2D);
         if (glGetError() != GL_NO_ERROR)
         {
             glDeleteTextures(1, &texture);

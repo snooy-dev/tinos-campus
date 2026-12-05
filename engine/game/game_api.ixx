@@ -4,7 +4,7 @@ export import Input;
 export import GameUi;
 export import MeshResource;
 
-export inline constexpr unsigned kGameApiVersion = 19;
+export inline constexpr unsigned kGameApiVersion = 20;
 
 export struct SpotLight
 {

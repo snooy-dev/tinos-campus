@@ -227,7 +227,7 @@ public:
             campus_ui::Fill(frame.ui, { 0, 0, ui_input.window.width, ui_input.window.height }, fade);
         }
         else if (pocket_.Open())
-            frame.ui = pocket_.Draw(ui_input.window, can_place);
+            frame.ui = pocket_.Draw(ui_input, can_place);
         else
         {
             frame.ui = menu_.Draw(ui_input.window);
