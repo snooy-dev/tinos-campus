@@ -301,7 +301,8 @@ public:
             else if (ui_input.focused && ui_input.pointer_available)
                 placement_cursor_ = ui_input.cursor;
             if (apply_from_toolbar) placement.events.push_back({ UiEventType::Activate });
-            building_preview = buildings_.Update(scene, view_projection, placement, player, world_curve);
+            building_preview = buildings_.Update(scene, view_projection, placement, player, world_curve,
+                StaticObstacles());
         }
         else
             buildings_.CancelClick();
@@ -623,6 +624,12 @@ private:
         active_->tino->SetRoomCameraHeading(camera->Heading());
     }
 
+    std::span<const scene_links::Footprint> StaticObstacles() const
+    {
+        if (active_->features) return active_->features->obstacles;
+        return {};
+    }
+
     void MovePlayer(const Input& input, double seconds)
     {
         auto& scene = active_->level.GetScene();
@@ -639,12 +646,27 @@ private:
             if (!scene_links::Walkable(*room, position.x, position.z)) position.z = previous.z;
             tino.SetLocalTransform(transform);
         }
-        else if (const auto* features = active_->features; !active_->room && features && features->walk_bounds)
+        else if (!active_->room)
         {
-            const auto& box = *features->walk_bounds;
             auto transform = tino.GetLocalTransform();
-            transform.position.x = std::clamp(transform.position.x, box[0], box[2]);
-            transform.position.z = std::clamp(transform.position.z, box[1], box[3]);
+            auto& position = transform.position;
+            if (const auto* features = active_->features; features && features->walk_bounds)
+            {
+                const auto& box = *features->walk_bounds;
+                position.x = std::clamp(position.x, box[0], box[2]);
+                position.z = std::clamp(position.z, box[1], box[3]);
+            }
+
+            const auto obstacles = StaticObstacles();
+            const bool has_buildings = buildings_.Available(active_name_);
+            const auto clip = [&](scene_links::Axis axis, float from, float to, float across)
+            {
+                for (const auto& obstacle : obstacles)
+                    to = scene_links::ClipAxis(obstacle, axis, from, to, across);
+                return has_buildings ? buildings_.ClipAxis(axis, from, to, across) : to;
+            };
+            position.x = clip(scene_links::Axis::X, previous.x, position.x, previous.z);
+            position.z = clip(scene_links::Axis::Z, previous.z, position.z, position.x);
             tino.SetLocalTransform(transform);
         }
     }
