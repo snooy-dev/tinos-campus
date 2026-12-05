@@ -12,8 +12,7 @@ public:
         const auto folder = content / L"ui" / L"dialogue";
         for (const auto& [file, target] : std::array{
             std::pair{ L"bubble.png", &bubble_ }, std::pair{ L"name-tab.png", &name_tab_ },
-            std::pair{ L"choice-panel.png", &choice_panel_ }, std::pair{ L"arrow.png", &arrow_ },
-            std::pair{ L"hand.png", &hand_ } })
+            std::pair{ L"choice-panel.png", &choice_panel_ }, std::pair{ L"arrow.png", &arrow_ } })
         {
             auto texture = assets.LoadUiImage(folder / file);
             if (!texture) return std::unexpected(texture.error());
@@ -126,8 +125,6 @@ public:
                 {
                     Fill(frame, { label_x - 9 * scale, center_y - 2 * scale, label_width + 18 * scale, 18 * scale },
                         gold, 9 * scale);
-                    frame.quads.push_back({ { row.x - 25 * scale, center_y - 15 * scale,
-                        54 * scale, 42 * scale }, white, hand_ });
                 }
                 Text(frame, button.label, { label_x + label_width / 2, center_y }, scale, dialogue_ink);
             }
@@ -218,7 +215,7 @@ private:
     Page page_ = Page::End;
     UiInteraction interaction_;
     std::optional<UiPoint> cursor_;
-    UiTextureHandle bubble_, name_tab_, choice_panel_, arrow_, hand_, speaker_;
+    UiTextureHandle bubble_, name_tab_, choice_panel_, arrow_, speaker_;
     std::array<std::array<UiTextureHandle, 3>, nodes_.size()> lines_;
     std::array<UiTextureHandle, choices_.size()> labels_;
 };
