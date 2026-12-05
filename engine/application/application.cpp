@@ -67,11 +67,11 @@ std::expected<void, const char*> Application::Initialize(bool enable_game_ui)
         {
             auto& app = *static_cast<Application*>(glfwGetWindowUserPointer(window));
             app.state_.focused = focused == GLFW_TRUE;
+            app.last_orbit_position_.reset();
             if (!app.state_.focused)
             {
                 app.ui_events_.clear();
                 app.ui_events_.push_back({ UiEventType::Cancel });
-                app.orbit_blocked_until_release_ = true;
                 app.scroll_y_ = 0.0;
             }
         });
@@ -79,11 +79,11 @@ std::expected<void, const char*> Application::Initialize(bool enable_game_ui)
         {
             auto& app = *static_cast<Application*>(glfwGetWindowUserPointer(window));
             app.state_.minimized = minimized == GLFW_TRUE;
+            app.last_orbit_position_.reset();
             if (app.state_.minimized)
             {
                 app.ui_events_.clear();
                 app.ui_events_.push_back({ UiEventType::Cancel });
-                app.orbit_blocked_until_release_ = true;
                 app.scroll_y_ = 0.0;
             }
         });
@@ -94,7 +94,7 @@ std::expected<void, const char*> Application::Initialize(bool enable_game_ui)
             {
                 auto& app = *static_cast<Application*>(glfwGetWindowUserPointer(window));
                 if (button != GLFW_MOUSE_BUTTON_LEFT || !app.state_.focused ||
-                    app.state_.minimized || app.orbiting_)
+                    app.state_.minimized || app.cursor_mode_ != CursorMode::Free)
                     return;
                 double x = 0, y = 0;
                 glfwGetCursorPos(window, &x, &y);
@@ -188,8 +188,8 @@ void Application::Shutdown()
     glfwTerminate();
     glfw_in_use = false;
     state_ = {};
-    orbiting_ = false;
-    orbit_blocked_until_release_ = false;
+    cursor_mode_ = CursorMode::Free;
+    last_orbit_position_.reset();
     ui_events_.clear();
     scroll_y_ = 0.0;
 }
@@ -201,8 +201,38 @@ ApplicationState Application::ProcessEvents()
 
     glfwPollEvents();
     state_.close_requested = glfwWindowShouldClose(window_) == GLFW_TRUE;
+    if (!state_.focused || state_.minimized || state_.close_requested ||
+        state_.framebuffer_width == 0 || state_.framebuffer_height == 0)
+        SetCursorMode(CursorMode::Free);
 
     return state_;
+}
+
+void Application::SetCursorMode(CursorMode mode)
+{
+    assert(std::this_thread::get_id() == owner_thread_ && window_);
+    const bool active = state_.focused && !state_.minimized && !state_.close_requested &&
+        state_.framebuffer_width > 0 && state_.framebuffer_height > 0;
+    if (!active)
+        mode = CursorMode::Free;
+    if (mode == cursor_mode_)
+        return;
+
+    const auto previous = std::exchange(cursor_mode_, mode);
+    const bool captured = mode != CursorMode::Free;
+    glfwSetInputMode(window_, GLFW_CURSOR, captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+    last_orbit_position_.reset();
+    if (captured)
+    {
+        auto& position = last_orbit_position_.emplace();
+        glfwGetCursorPos(window_, &position.x, &position.y);
+    }
+    else if (active && previous == CursorMode::Gameplay)
+    {
+        int width = 0, height = 0;
+        glfwGetWindowSize(window_, &width, &height);
+        glfwSetCursorPos(window_, width * 0.5, height * 0.5);
+    }
 }
 
 Input Application::SampleInput(bool gameplay_paused)
@@ -211,25 +241,17 @@ Input Application::SampleInput(bool gameplay_paused)
     Input input;
     const double scroll_y = std::exchange(scroll_y_, 0.0);
     const bool active = state_.focused && !state_.minimized && !state_.close_requested;
-    const bool right_down = glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
-    orbit_blocked_until_release_ = right_down && (gameplay_paused || !active || orbit_blocked_until_release_);
-    const bool orbit = active && right_down && !orbit_blocked_until_release_;
-    if (orbit != orbiting_)
-        glfwSetInputMode(window_, GLFW_CURSOR, orbit ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
-    if (orbit)
+    if (active && cursor_mode_ != CursorMode::Free)
     {
-        double x = 0.0;
-        double y = 0.0;
-        glfwGetCursorPos(window_, &x, &y);
-        if (orbiting_)
+        CursorPosition position;
+        glfwGetCursorPos(window_, &position.x, &position.y);
+        if (last_orbit_position_ && !gameplay_paused)
         {
-            input.orbit_x = x - cursor_x_;
-            input.orbit_y = y - cursor_y_;
+            input.orbit_x = position.x - last_orbit_position_->x;
+            input.orbit_y = position.y - last_orbit_position_->y;
         }
-        cursor_x_ = x;
-        cursor_y_ = y;
+        last_orbit_position_ = position;
     }
-    orbiting_ = orbit;
     if (active && !gameplay_paused)
     {
         const auto down = [this](int key) { return glfwGetKey(window_, key) == GLFW_PRESS; };
@@ -250,7 +272,7 @@ UiInput Application::SampleUiInput()
     const bool focused = state_.focused && !state_.minimized && !state_.close_requested &&
         width > 0 && height > 0 && state_.framebuffer_width > 0 && state_.framebuffer_height > 0;
     return { { static_cast<float>(width), static_cast<float>(height) },
-        { static_cast<float>(x), static_cast<float>(y) }, focused && !orbiting_,
+        { static_cast<float>(x), static_cast<float>(y) }, focused && cursor_mode_ == CursorMode::Free,
         focused, std::exchange(ui_events_, {}) };
 }
 

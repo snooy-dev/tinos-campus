@@ -262,7 +262,8 @@ public:
             else if (!menu_.Paused())
                 DrawInteractionPrompt(frame.ui);
         }
-        return { std::move(frame), paused || radial.captured || transition_.Active() };
+        const bool capture_cursor = !paused && !radial_.Open() && !workshop;
+        return { std::move(frame), paused || radial.captured || transition_.Active(), capture_cursor };
     }
     void Shutdown() override
     {
