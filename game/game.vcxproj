@@ -103,6 +103,7 @@
     <ClCompile Include="game.cpp" Condition="'$(LevelTests)' != 'true'" />
     <ClCompile Include="campus_game.ixx" Condition="'$(LevelTests)' != 'true'" />
     <ClCompile Include="campus_menu.ixx" Condition="'$(LevelTests)' != 'true'" />
+    <ClCompile Include="campus_dialogue.ixx" Condition="'$(LevelTests)' != 'true'" />
     <ClCompile Include="radial_menu.ixx" Condition="'$(LevelTests)' != 'true'" />
     <ClCompile Include="pocket_inventory.ixx" Condition="'$(LevelTests)' != 'true'" />
     <ClCompile Include="tino.ixx" Condition="'$(LevelTests)' != 'true'" />
