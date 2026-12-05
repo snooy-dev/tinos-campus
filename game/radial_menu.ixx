@@ -21,7 +21,7 @@ public:
     {
         auto label = assets.CreateUiText(L"Jua", 27.0f, L"건축", content / L"ui" / L"fonts" / L"Jua-Regular.ttf");
         if (!label) return std::unexpected(label.error());
-        auto icon = assets.LoadUiImage(content / L"ui" / L"blueprints" / L"kiosk.png");
+        auto icon = assets.LoadUiImage(content / L"ui" / L"construction.png");
         if (!icon) return std::unexpected(icon.error());
         label_ = std::move(*label);
         icon_ = std::move(*icon);
@@ -87,7 +87,10 @@ public:
             {
                 auto tint = white;
                 if (!can_build) tint[3] = .4f;
-                Text(frame, icon_, center, (hovered ? .58f : .50f) * scale, tint);
+                const auto icon_size = icon_->Size();
+                const float icon_scale = (hovered ? 90.0f : 78.0f) * scale /
+                    std::max(icon_size.width, icon_size.height);
+                Text(frame, icon_, center, icon_scale, tint);
                 if (hovered)
                 {
                     const UiRect pill{ center.x - 56 * scale, disk.y - 59 * scale, 112 * scale, 42 * scale };
