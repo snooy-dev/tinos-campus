@@ -131,8 +131,8 @@ private:
 
     static constexpr float kDiagonal = .70710678f;
     static constexpr std::array<Slot, 8> kSlots{{
-        { { 0, -1 }, Action::Build },
-        { { kDiagonal, -kDiagonal }, Action::Pocket },
+        { { 0, -1 }, Action::Pocket },
+        { { kDiagonal, -kDiagonal }, Action::Build },
         // The remaining slots are reserved for future actions.
         { { 1, 0 }, {} },
         { { kDiagonal, kDiagonal }, {} },
