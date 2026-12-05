@@ -2,6 +2,7 @@ module;
 #include "scene_links.hpp"
 #include "building_catalog.hpp"
 #include "scene_features.hpp"
+#include "chair_push.hpp"
 #include "fog_weather.hpp"
 
 export module CampusGameRuntime;
@@ -449,6 +450,10 @@ private:
         const scene_features::Features* features;
         std::optional<RoomCamera> room_camera;
         MeshHandle seated_mesh;
+        std::vector<Actor*> chairs;
+        std::vector<chair_push::Body> chair_bodies;
+        std::vector<scene_links::Footprint> reserved;
+        chair_push::Push push;
     };
 
     static glm::vec3 ToVector(const scene_links::Position& position)
@@ -482,7 +487,7 @@ private:
         const auto found = std::ranges::find(features_, name, &scene_features::Features::scene);
         const auto* features = found != features_.end() ? &*found : nullptr;
         MeshHandle seated_mesh;
-        if (features && !features->seats.empty())
+        if (features && (!features->seats.empty() || !features->chairs.empty()))
         {
             seated_mesh = services_->LoadMeshAsync(content_ / "library" / "tino_sit.glb");
             if (const auto ready = seated_mesh.Wait(); !ready)
@@ -492,8 +497,42 @@ private:
         for (auto* object : scene.GetLiveObjects())
             if (object->GetLevelId() == "campus-guide")
                 president = dynamic_cast<Actor*>(object);
+        std::vector<Actor*> chairs;
+        std::vector<chair_push::Body> chair_bodies;
+        std::vector<scene_links::Footprint> reserved;
+        if (room && features && !features->chairs.empty())
+        {
+            const auto objects = scene.GetLiveObjects();
+            for (const auto& chair : features->chairs)
+            {
+                const auto found = std::ranges::find_if(objects, [&](const GameObject* object) {
+                    return object->GetLevelId() == chair.actor;
+                });
+                auto* actor = found == objects.end() ? nullptr : dynamic_cast<Actor*>(*found);
+                if (!actor)
+                {
+                    error_ = name + ": missing chair actor " + chair.actor;
+                    return std::unexpected(error_.c_str());
+                }
+                const auto position = actor->GetLocalTransform().position;
+                chairs.push_back(actor);
+                chair_bodies.push_back({ chair.bounds, chair.clearance, { position.x, position.z } });
+            }
+            const auto keep_clear = [&](const auto& position) {
+                constexpr float margin = .36f;
+                const auto x = position[0], z = position[2];
+                reserved.push_back({ x - margin, z - margin, x + margin, z + margin });
+            };
+            keep_clear(room->spawn);
+            for (const auto& door : links_.doors)
+            {
+                if (door.from == name) keep_clear(door.position);
+                if (door.to == name) keep_clear(door.arrival);
+            }
+        }
         active_ = &scenes_.try_emplace(name, LoadedScene{ std::move(level), tino, president, room, features,
-            std::move(room_camera), std::move(seated_mesh) }).first->second;
+            std::move(room_camera), std::move(seated_mesh), std::move(chairs),
+            std::move(chair_bodies), std::move(reserved), {} }).first->second;
         active_name_ = name;
         SetPlayerPosition(position);
         return {};
@@ -502,6 +541,7 @@ private:
     void SetPlayerPosition(const scene_links::Position& position)
     {
         dialogue_.Close();
+        active_->push = {};
         if (auto& camera = active_->room_camera)
         {
             camera->Reset();
@@ -549,34 +589,44 @@ private:
         return closest;
     }
 
-    const scene_features::Seat* NearbySeat() const
+    std::optional<scene_features::Seat> NearbySeat() const
     {
         if (!active_->features || active_->seated_mesh.Status() != MeshStatus::Ready)
-            return nullptr;
+            return std::nullopt;
 
         const auto position = active_->tino->GetLocalTransform().position;
-        const scene_features::Seat* closest = nullptr;
+        std::optional<scene_features::Seat> closest;
         float best_distance = .70f;
-        for (const auto& seat : active_->features->seats)
-        {
+        const auto consider = [&](scene_features::Seat seat, const chair_push::Point& offset, float height) {
+            seat.approach[0] += offset[0];
+            seat.approach[1] += height;
+            seat.approach[2] += offset[1];
             const float distance = glm::distance(position, ToVector(seat.approach));
             if (distance < best_distance)
             {
                 best_distance = distance;
-                closest = &seat;
+                seat.position[0] += offset[0];
+                seat.position[1] += height;
+                seat.position[2] += offset[1];
+                closest = seat;
             }
-        }
+        };
+        for (const auto& seat : active_->features->seats)
+            consider(seat, {}, 0);
+        for (std::size_t i = 0; i < active_->chair_bodies.size(); ++i)
+            for (const auto& seat : active_->features->chairs[i].seats)
+                consider(seat, active_->chair_bodies[i].offset, active_->chairs[i]->GetLocalTransform().position.y);
         return closest;
     }
 
     struct Stand {};
-    using Interaction = std::variant<std::monostate, Stand, const scene_links::Door*, const scene_features::Seat*, Actor*>;
+    using Interaction = std::variant<std::monostate, Stand, const scene_links::Door*, scene_features::Seat, Actor*>;
 
     Interaction AvailableInteraction() const
     {
         if (active_->tino->UsingSeat()) return Stand{};
         if (const auto* door = NearbyDoor()) return door;
-        if (const auto* seat = NearbySeat()) return seat;
+        if (const auto seat = NearbySeat()) return *seat;
         if (auto* president = active_->president; president && glm::distance(president->GetLocalTransform().position,
             active_->tino->GetLocalTransform().position) < 1.75f)
             return president;
@@ -603,9 +653,10 @@ private:
             pending_door_ = *door;
             transition_.Begin();
         }
-        else if (const auto* seat = std::get_if<const scene_features::Seat*>(&interaction))
+        else if (const auto* seat = std::get_if<scene_features::Seat>(&interaction))
         {
-            active_->tino->Sit(active_->seated_mesh, ToVector((*seat)->position), glm::radians((*seat)->yaw_degrees));
+            active_->push = {};
+            active_->tino->Sit(active_->seated_mesh, ToVector(seat->position), glm::radians(seat->yaw_degrees));
             if (active_name_ == "library.json" && restoration_stage_ == RestorationStage::InspectLibrary)
                 restoration_stage_ = RestorationStage::ReportLibrary;
         }
@@ -659,13 +710,25 @@ private:
         const auto previous = tino.GetLocalTransform().position;
         const bool using_seat = tino.UsingSeat();
         tino.SetInput(input);
-        scene.Update(active_->room ? std::min(seconds, 0.05) : seconds);
+        const auto step = active_->room ? std::min(seconds, 0.05) : seconds;
+        scene.Update(step);
         if (const auto* room = active_->room; room && !using_seat)
         {
             auto transform = tino.GetLocalTransform();
             auto& position = transform.position;
-            if (!scene_links::Walkable(*room, position.x, previous.z)) position.x = previous.x;
-            if (!scene_links::Walkable(*room, position.x, position.z)) position.z = previous.z;
+            const auto resolved = chair_push::Move(*room, active_->chair_bodies, active_->reserved, active_->push,
+                { previous.x, previous.z }, { position.x, position.z }, static_cast<float>(step));
+            position.x = resolved[0];
+            position.z = resolved[1];
+            if (const auto moved = active_->push.chair)
+            {
+                const auto index = *moved;
+                auto* actor = active_->chairs[index];
+                auto chair_transform = actor->GetLocalTransform();
+                chair_transform.position.x = active_->chair_bodies[index].offset[0];
+                chair_transform.position.z = active_->chair_bodies[index].offset[1];
+                actor->SetLocalTransform(chair_transform);
+            }
             tino.SetLocalTransform(transform);
         }
         else if (!active_->room)
@@ -760,7 +823,7 @@ private:
             return *door == failed_door_
                 ? HudHint{ HudLabel::Alert, HudLabel::DoorError }
                 : HudHint{ HudLabel::Interact, HudLabel::OpenDoor };
-        if (std::holds_alternative<const scene_features::Seat*>(interaction))
+        if (std::holds_alternative<scene_features::Seat>(interaction))
             return HudHint{ HudLabel::Interact, HudLabel::Sit };
         if (std::holds_alternative<Actor*>(interaction))
             return HudHint{ HudLabel::Interact, HudLabel::Talk };

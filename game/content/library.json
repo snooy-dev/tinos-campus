@@ -117,6 +117,42 @@
         ]
       },
       "properties": {}
+    },
+    {
+      "id": "seat-furniture-01", "type": "actor",
+      "owner": null, "parent": null, "slot": null,
+      "transform": { "position": [-3.9975, 0, -0.91], "rotation": [1, 0, 0, 0], "scale": [1, 1, 1] },
+      "properties": {}
+    },
+    {
+      "id": "seat-furniture-01-mesh", "type": "mesh_component",
+      "owner": "seat-furniture-01", "parent": null, "slot": null,
+      "transform": { "position": [0, 0, 0], "rotation": [1, 0, 0, 0], "scale": [1, 1, 1] },
+      "properties": { "asset": "library/bench.glb", "color": [1, 1, 1] }
+    },
+    {
+      "id": "seat-furniture-02", "type": "actor",
+      "owner": null, "parent": null, "slot": null,
+      "transform": { "position": [-1.43, 0, 0.42], "rotation": [1, 0, 0, 0], "scale": [1, 1, 1] },
+      "properties": {}
+    },
+    {
+      "id": "seat-furniture-02-mesh", "type": "mesh_component",
+      "owner": "seat-furniture-02", "parent": null, "slot": null,
+      "transform": { "position": [0, 0, 0], "rotation": [1, 0, 0, 0], "scale": [1, 1, 1] },
+      "properties": { "asset": "library/stool.glb", "color": [1, 1, 1] }
+    },
+    {
+      "id": "seat-furniture-03", "type": "actor",
+      "owner": null, "parent": null, "slot": null,
+      "transform": { "position": [0.45, 0, 0.42], "rotation": [1, 0, 0, 0], "scale": [1, 1, 1] },
+      "properties": {}
+    },
+    {
+      "id": "seat-furniture-03-mesh", "type": "mesh_component",
+      "owner": "seat-furniture-03", "parent": null, "slot": null,
+      "transform": { "position": [0, 0, 0], "rotation": [1, 0, 0, 0], "scale": [1, 1, 1] },
+      "properties": { "asset": "library/stool.glb", "color": [1, 1, 1] }
     }
   ]
 }

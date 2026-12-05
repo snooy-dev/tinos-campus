@@ -120,6 +120,7 @@
     <ClInclude Include="room_camera.hpp" />
     <ClInclude Include="content_json.hpp" />
     <ClInclude Include="scene_features.hpp" />
+    <ClInclude Include="chair_push.hpp" />
   </ItemGroup>
   <ItemGroup>
     <LevelContent Include="content\**\*" />

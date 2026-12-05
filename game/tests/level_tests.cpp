@@ -5,6 +5,7 @@
 #include <Windows.h>
 #include "scene_features.hpp"
 #include "building_catalog.hpp"
+#include "chair_push.hpp"
 import std;
 import Level;
 import GameApi;
@@ -167,6 +168,43 @@ GameObject* Find(Scene& scene, std::string_view id)
 
 int main()
 {
+    {
+        using namespace chair_push;
+        const scene_links::Room room{ "test.json", { -3, -3, 3, 3 }, {}, { { 1.8f, -1, 2.4f, 1 } } };
+        std::array bodies{
+            Body{ { 0, -.4f, .6f, .4f }, { -.2f, -.6f, .9f, .6f } },
+            Body{ { 1.2f, -.4f, 1.6f, .4f }, { 1.1f, -.6f, 1.7f, .6f } }
+        };
+        Push push;
+        Point player{ -.30f, 0 };
+        player = Move(room, bodies, {}, push, player, { -.15f, 0 }, .05f);
+        const auto initial_step = bodies[0].offset[0];
+        Check(initial_step > 0 && initial_step < .045f, "chair starts moving gradually on contact");
+        player = Move(room, bodies, {}, push, player, { player[0] + .15f, 0 }, .05f);
+        Check(bodies[0].offset[0] > initial_step * 2, "holding the same direction builds pushing speed");
+        const auto stopped = bodies[0].offset;
+        player = Move(room, bodies, {}, push, player, player, .05f);
+        Check(bodies[0].offset == stopped && !push.chair, "chair stops when movement stops");
+        for (int i = 0; i < 60; ++i)
+            player = Move(room, bodies, {}, push, player, { player[0] + .15f, 0 }, .05f);
+        Check(bodies[0].offset[0] > .20f && bodies[0].offset[0] < .30f && bodies[1].offset == Point{},
+            "preserve clearance next to the neighboring seat without pushing a chain");
+        bodies = { Body{ { 0, -.4f, .6f, .4f }, { -.2f, -.6f, .9f, .6f } }, Body{} };
+        std::span first{ bodies.data(), 1 };
+        const std::array<scene_links::Footprint, 1> reserved{ { { 1.0f, -.6f, 1.6f, .6f } } };
+        player = { -.30f, 0 };
+        push = {};
+        for (int i = 0; i < 60; ++i)
+            player = Move(room, first, reserved, push, player, { player[0] + .15f, 0 }, .05f);
+        Check(bodies[0].offset[0] > .05f && bodies[0].offset[0] <= .1001f,
+            "keep both the chair and its seating clearance away from the doorway");
+        Check(!CanMove(room, first, {}, 0, { 1.25f, 0 }) &&
+            !CanMove(room, first, {}, 0, { -3.10f, 0 }), "stop before a table or wall");
+        player = { 0, -1 };
+        const auto previous = bodies[0].offset;
+        player = Move(room, first, {}, push, player, { 0, -1.15f }, .05f);
+        Check(bodies[0].offset == previous && player[1] < -1, "walking away does not pull furniture");
+    }
     const auto content = Require(Level::ExecutableContentRoot());
     const std::string source(level_fixture);
     const auto temp = fs::temp_directory_path() /
@@ -207,6 +245,18 @@ int main()
     const auto path = temp / L"level.json";
     Write(path, source);
 
+    for (const auto& entry : Require(scene_features::Read(content)))
+    {
+        if (entry.chairs.empty()) continue;
+        Level furnished_room(content);
+        Services room_services;
+        Require(furnished_room.Open(content / entry.scene, room_services));
+        const auto objects = furnished_room.GetScene().GetLiveObjects();
+        for (const auto& chair : entry.chairs)
+            Check(std::ranges::any_of(objects, [&](GameObject* object) {
+                return object->GetLevelId() == chair.actor && dynamic_cast<Actor*>(object);
+            }), "pushable furniture references an actor in the room");
+    }
     Level level(content);
     Services services;
     Require(level.Open(path, services));
