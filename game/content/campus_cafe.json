@@ -1,0 +1,358 @@
+{
+  "schema_version": 1,
+  "active_camera": "view-camera",
+  "objects": [
+    {
+      "id": "environment-mesh",
+      "type": "mesh_component",
+      "owner": "environment",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "asset": "campus_cafe/cafe_room.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "view-camera",
+      "type": "camera_component",
+      "owner": "view",
+      "parent": null,
+      "slot": "primary_camera",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "mode": "perspective",
+        "fov_y_radians": 0.56,
+        "near_plane": 0.1,
+        "far_plane": 100
+      }
+    },
+    {
+      "id": "view",
+      "type": "camera_actor",
+      "owner": null,
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          10.6,
+          8.95,
+          14.65
+        ],
+        "rotation": [
+          0.9336010747237592,
+          -0.1987086538038321,
+          0.29163501545908865,
+          0.06207190939779292
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {}
+    },
+    {
+      "id": "environment",
+      "type": "actor",
+      "owner": null,
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {}
+    },
+    {
+      "id": "seat-furniture-01",
+      "type": "actor",
+      "owner": null,
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          1.02,
+          0,
+          -1.57
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {}
+    },
+    {
+      "id": "seat-furniture-01-mesh",
+      "type": "mesh_component",
+      "owner": "seat-furniture-01",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "asset": "campus_cafe/chair_rose.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "seat-furniture-02",
+      "type": "actor",
+      "owner": null,
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          4.3,
+          0,
+          -1.57
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {}
+    },
+    {
+      "id": "seat-furniture-02-mesh",
+      "type": "mesh_component",
+      "owner": "seat-furniture-02",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "asset": "campus_cafe/chair_sage.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "seat-furniture-03",
+      "type": "actor",
+      "owner": null,
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          1.02,
+          0,
+          1.57
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {}
+    },
+    {
+      "id": "seat-furniture-03-mesh",
+      "type": "mesh_component",
+      "owner": "seat-furniture-03",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "asset": "campus_cafe/chair_rose.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "seat-furniture-04",
+      "type": "actor",
+      "owner": null,
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          4.3,
+          0,
+          1.57
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {}
+    },
+    {
+      "id": "seat-furniture-04-mesh",
+      "type": "mesh_component",
+      "owner": "seat-furniture-04",
+      "parent": null,
+      "slot": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "properties": {
+        "asset": "campus_cafe/chair_sage.glb",
+        "color": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ]
+}
