@@ -17,6 +17,20 @@ struct Seat
     };
 };
 
+struct Chair
+{
+    std::string actor;
+    scene_links::Footprint bounds;
+    scene_links::Footprint clearance;
+    std::vector<Seat> seats;
+
+    struct glaze
+    {
+        static constexpr auto value = glz::object("actor", &Chair::actor,
+            "bounds", &Chair::bounds, "clearance", &Chair::clearance, "seats", &Chair::seats);
+    };
+};
+
 struct Features
 {
     std::string scene;
@@ -24,12 +38,13 @@ struct Features
     std::optional<scene_links::Position> lamp;
     std::optional<scene_links::Footprint> walk_bounds;
     std::vector<scene_links::Footprint> obstacles;
+    std::vector<Chair> chairs;
 
     struct glaze
     {
         static constexpr auto value = glz::object("scene", &Features::scene, "seats", &Features::seats,
             "lamp", &Features::lamp, "walk_bounds", &Features::walk_bounds,
-            "obstacles", &Features::obstacles);
+            "obstacles", &Features::obstacles, "chairs", &Features::chairs);
     };
 };
 
@@ -40,7 +55,7 @@ struct glz::meta<scene_features::Features> : scene_features::Features::glaze
 {
     static constexpr bool requires_key(std::string_view key, bool)
     {
-        return key != "walk_bounds" && key != "obstacles";
+        return key != "chairs" && key != "lamp" && key != "walk_bounds" && key != "obstacles";
     }
 };
 
@@ -55,6 +70,22 @@ struct Config
         static constexpr auto value = glz::object("scenes", &Config::scenes);
     };
 };
+
+inline bool IsValidSeat(const Seat& seat)
+{
+    return std::isfinite(seat.yaw_degrees) && std::ranges::all_of(seat.position, [](float x) { return std::isfinite(x); }) &&
+        std::ranges::all_of(seat.approach, [](float x) { return std::isfinite(x); });
+}
+
+inline bool IsValidChair(const Chair& chair)
+{
+    const auto rectangle = [](const scene_links::Footprint& bounds) {
+        return bounds[0] < bounds[2] && bounds[1] < bounds[3] &&
+            std::ranges::all_of(bounds, [](float x) { return std::isfinite(x); });
+    };
+    return !chair.actor.empty() && rectangle(chair.bounds) && rectangle(chair.clearance) &&
+        !chair.seats.empty() && std::ranges::all_of(chair.seats, IsValidSeat);
+}
 
 inline std::expected<std::vector<Features>, std::string> Read(const std::filesystem::path& root)
 {
@@ -71,8 +102,12 @@ inline std::expected<std::vector<Features>, std::string> Read(const std::filesys
         if (!std::ranges::all_of(features.obstacles, scene_links::IsRectangle))
             return std::unexpected("Invalid obstacles for " + features.scene);
         if (!scene_links::IsSceneName(features.scene) || !names.insert(features.scene).second ||
-            !std::ranges::all_of(features.seats, [](const Seat& seat) { return std::isfinite(seat.yaw_degrees); }))
+            !std::ranges::all_of(features.seats, IsValidSeat) || !std::ranges::all_of(features.chairs, IsValidChair))
             return std::unexpected("Invalid scene features in scene_features.json: " + features.scene);
+        std::unordered_set<std::string_view> actors;
+        for (const auto& chair : features.chairs)
+            if (!actors.insert(chair.actor).second)
+                return std::unexpected("Duplicate pushable chair in scene_features.json: " + chair.actor);
     }
     return std::move(scenes);
 }
