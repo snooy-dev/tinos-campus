@@ -225,7 +225,7 @@
         ]
       },
       "properties": {
-        "asset": "campus/trees/hardwood_spreading.glb",
+        "asset": "campus/trees/hardwood.glb",
         "color": [
           1,
           1,
@@ -258,7 +258,7 @@
         ]
       },
       "properties": {
-        "asset": "campus/trees/hardwood_spreading.glb",
+        "asset": "campus/trees/hardwood.glb",
         "color": [
           1,
           1,
@@ -357,7 +357,7 @@
         ]
       },
       "properties": {
-        "asset": "campus/trees/hardwood_upright.glb",
+        "asset": "campus/trees/hardwood.glb",
         "color": [
           1,
           1,
@@ -390,7 +390,7 @@
         ]
       },
       "properties": {
-        "asset": "campus/trees/hardwood_spreading.glb",
+        "asset": "campus/trees/hardwood.glb",
         "color": [
           1,
           1,
@@ -456,7 +456,7 @@
         ]
       },
       "properties": {
-        "asset": "campus/trees/hardwood_upright.glb",
+        "asset": "campus/trees/hardwood.glb",
         "color": [
           1,
           1,
@@ -555,7 +555,7 @@
         ]
       },
       "properties": {
-        "asset": "campus/trees/hardwood_spreading.glb",
+        "asset": "campus/trees/hardwood.glb",
         "color": [
           1,
           1,
@@ -654,7 +654,7 @@
         ]
       },
       "properties": {
-        "asset": "campus/trees/hardwood_upright_distant.glb",
+        "asset": "campus/trees/hardwood_distant.glb",
         "color": [
           1,
           1,
@@ -720,7 +720,7 @@
         ]
       },
       "properties": {
-        "asset": "campus/trees/hardwood_spreading_distant.glb",
+        "asset": "campus/trees/hardwood_distant.glb",
         "color": [
           1,
           1,
