@@ -10,6 +10,7 @@ import std;
 import GameApi;
 import CampusMenu;
 import PocketInventory;
+import RadialMenu;
 import Level;
 import TinoCharacter;
 import <glm/gtc/matrix_transform.hpp>;
@@ -102,6 +103,8 @@ public:
             if (!texture) return std::unexpected(texture.error());
             hud_labels_[index] = std::move(*texture);
         }
+        if (auto initialized = radial_.Initialize(ui_assets, content); !initialized)
+            return initialized;
         return menu_.Initialize(ui_assets, content);
     }
 
@@ -109,19 +112,31 @@ public:
         const UiInput& ui_input) override
     {
         const bool was_paused = menu_.Paused() || pocket_.Open();
-        if (!transition_.Active())
+        const bool can_build = buildings_.Available(active_name_);
+        const auto radial = !was_paused && !transition_.Active()
+            ? radial_.Update(ui_input, can_build)
+            : RadialMenu::UpdateResult{};
+        if (radial.captured)
+        {
+            const UiInput released_pointer{ ui_input.window, ui_input.cursor, false, ui_input.focused };
+            (void)pocket_.Update(released_pointer, can_build);
+            menu_.Update(released_pointer);
+            if (radial.action == RadialMenu::Action::Build)
+                buildings_.EnterBuildMode();
+        }
+        else if (!transition_.Active())
         {
             const bool was_pocket_open = pocket_.Open();
             if (!menu_.Paused())
             {
-                if (const auto blueprint = pocket_.Update(ui_input, buildings_.Available(active_name_)))
+                if (const auto blueprint = pocket_.Update(ui_input, can_build))
                     buildings_.SelectBlueprint(*blueprint);
             }
             if (!was_pocket_open && !pocket_.Open())
                 menu_.Update(ui_input);
         }
         const bool paused = menu_.Paused() || pocket_.Open();
-        if (!was_paused && !paused)
+        if (!was_paused && !paused && !radial.captured)
         {
             elapsed_world_ += delta_seconds;
             cloud_offset_ = std::fmod(cloud_offset_ + static_cast<float>(delta_seconds) * 0.0035f, 1.0f);
@@ -185,11 +200,11 @@ public:
         }
         const bool can_place = buildings_.Available(active_name_);
         std::optional<WorkshopHud> workshop;
-        if (!paused && !transition_.Active() && buildings_.Active() && can_place)
+        if (!paused && !radial_.Open() && !transition_.Active() && buildings_.Active() && can_place)
             workshop = LayoutWorkshop(ui_input.window, buildings_.Demolishing());
 
         std::optional<PlacementPreview> building_preview;
-        if (!was_paused && workshop && !PlacementPointerBlocked(ui_input, workshop->bounds))
+        if (!was_paused && !radial.captured && workshop && !PlacementPointerBlocked(ui_input, workshop->bounds))
             building_preview = buildings_.Update(scene, view_projection, ui_input, player, world_curve);
         else
             buildings_.CancelClick();
@@ -230,6 +245,8 @@ public:
             fade[3] = transition_.Opacity();
             campus_ui::Fill(frame.ui, { 0, 0, ui_input.window.width, ui_input.window.height }, fade);
         }
+        else if (radial_.Open())
+            frame.ui = radial_.Draw(ui_input.window, can_place);
         else if (pocket_.Open())
             frame.ui = pocket_.Draw(ui_input, can_place);
         else
@@ -242,7 +259,7 @@ public:
             else if (!menu_.Paused())
                 DrawInteractionPrompt(frame.ui);
         }
-        return { std::move(frame), paused || transition_.Active() };
+        return { std::move(frame), paused || radial.captured || transition_.Active() };
     }
     void Shutdown() override
     {
@@ -616,6 +633,7 @@ private:
     BuildingPlacement buildings_;
     CampusMenu menu_;
     PocketInventory pocket_;
+    RadialMenu radial_;
     std::string error_;
     double elapsed_world_ = 0.0;
     FogWeather fog_weather_;

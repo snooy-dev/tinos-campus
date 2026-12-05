@@ -104,13 +104,22 @@ std::expected<void, const char*> Application::Initialize(bool enable_game_ui)
         glfwSetKeyCallback(window_, [](GLFWwindow* window, int key, int, int action, int modifiers)
             {
                 auto& app = *static_cast<Application*>(glfwGetWindowUserPointer(window));
-                if (action != GLFW_PRESS || !app.state_.focused || app.state_.minimized)
+                if (!app.state_.focused || app.state_.minimized)
                     return;
+                if (key == GLFW_KEY_TAB && action == GLFW_RELEASE)
+                {
+                    double x = 0, y = 0;
+                    glfwGetCursorPos(window, &x, &y);
+                    app.ui_events_.push_back({ UiEventType::TabRelease,
+                        { static_cast<float>(x), static_cast<float>(y) } });
+                    return;
+                }
+                if (action != GLFW_PRESS) return;
                 switch (key)
                 {
                 case GLFW_KEY_TAB:
                     app.ui_events_.push_back({ modifiers & GLFW_MOD_SHIFT ?
-                        UiEventType::Previous : UiEventType::Next });
+                        UiEventType::ShiftTabPress : UiEventType::TabPress });
                     break;
                 case GLFW_KEY_ENTER:
                 case GLFW_KEY_SPACE:

@@ -104,6 +104,11 @@ public:
     void SelectBlueprint(std::size_t index)
     {
         selected_ = index;
+        EnterBuildMode();
+    }
+
+    void EnterBuildMode()
+    {
         active_ = true;
         demolishing_ = false;
         CancelClick();

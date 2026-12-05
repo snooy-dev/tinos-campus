@@ -166,10 +166,10 @@ public:
             case UiEventType::OrbitDown:
                 if (selected_ + kColumns < layout.slot_count) selected_ += kColumns;
                 break;
-            case UiEventType::Next:
+            case UiEventType::TabPress:
                 selected_ = (selected_ + 1) % layout.slot_count;
                 break;
-            case UiEventType::Previous:
+            case UiEventType::ShiftTabPress:
                 selected_ = (selected_ + layout.slot_count - 1) % layout.slot_count;
                 break;
             default:

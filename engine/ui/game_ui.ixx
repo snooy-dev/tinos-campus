@@ -90,7 +90,7 @@ public:
 
 export enum class UiEventType
 {
-    Press, Release, Next, Previous, Activate, Escape, Cancel, Interact,
+    Press, Release, TabPress, ShiftTabPress, TabRelease, Activate, Escape, Cancel, Interact,
     OrbitLeft, OrbitRight, OrbitUp, OrbitDown, BuildMode, RotateLeft, NextBuilding, DemolishMode, Pocket
 };
 export struct UiEvent { UiEventType type; UiPoint cursor{}; };
@@ -155,11 +155,11 @@ public:
                 if (pressed && pressed == hit(event.cursor)) return { pressed };
                 break;
             }
-            case UiEventType::Next:
-            case UiEventType::Previous:
+            case UiEventType::TabPress:
+            case UiEventType::ShiftTabPress:
             {
                 if (buttons.empty()) break;
-                const bool reverse = event.type == UiEventType::Previous;
+                const bool reverse = event.type == UiEventType::ShiftTabPress;
                 const auto current = find_id(focused_);
                 const auto index = current == buttons.end()
                     ? (reverse ? buttons.size() - 1 : 0)
@@ -181,6 +181,7 @@ public:
             case UiEventType::Cancel:
                 Reset();
                 break;
+            case UiEventType::TabRelease:
             case UiEventType::Interact:
             case UiEventType::OrbitLeft:
             case UiEventType::OrbitRight:
