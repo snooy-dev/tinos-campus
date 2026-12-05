@@ -1,6 +1,28 @@
 {
   "scenes": [
     {
+      "scene": "classroom.json",
+      "seats": [
+        { "approach": [-3.87, 0, -2.48], "position": [-3.17, 0.55, -2.48], "yaw_degrees": 180 },
+        { "approach": [-0.78, 0, -2.48], "position": [-1.48, 0.55, -2.48], "yaw_degrees": 180 },
+        { "approach": [0.78, 0, -2.48], "position": [1.48, 0.55, -2.48], "yaw_degrees": 180 },
+        { "approach": [3.87, 0, -2.48], "position": [3.17, 0.55, -2.48], "yaw_degrees": 180 },
+        { "approach": [-3.87, 0, 0.5], "position": [-3.17, 0.55, 0.5], "yaw_degrees": 180 },
+        { "approach": [-0.78, 0, 0.5], "position": [-1.48, 0.55, 0.5], "yaw_degrees": 180 },
+        { "approach": [0.78, 0, 0.5], "position": [1.48, 0.55, 0.5], "yaw_degrees": 180 },
+        { "approach": [3.87, 0, 0.5], "position": [3.17, 0.55, 0.5], "yaw_degrees": 180 },
+        { "approach": [-3.87, 0, 3.48], "position": [-3.17, 0.55, 3.48], "yaw_degrees": 180 },
+        { "approach": [-0.78, 0, 3.48], "position": [-1.48, 0.55, 3.48], "yaw_degrees": 180 },
+        { "approach": [0.78, 0, 3.48], "position": [1.48, 0.55, 3.48], "yaw_degrees": 180 },
+        { "approach": [3.87, 0, 3.48], "position": [3.17, 0.55, 3.48], "yaw_degrees": 180 },
+        { "approach": [-3.87, 0, 6.46], "position": [-3.17, 0.55, 6.46], "yaw_degrees": 180 },
+        { "approach": [-0.78, 0, 6.46], "position": [-1.48, 0.55, 6.46], "yaw_degrees": 180 },
+        { "approach": [0.78, 0, 6.46], "position": [1.48, 0.55, 6.46], "yaw_degrees": 180 },
+        { "approach": [3.87, 0, 6.46], "position": [3.17, 0.55, 6.46], "yaw_degrees": 180 }
+      ],
+      "lamp": null
+    },
+    {
       "scene": "start.json",
       "seats": [],
       "lamp": [3.13, 0, 0.82],
