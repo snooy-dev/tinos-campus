@@ -116,6 +116,10 @@
   </ItemGroup>
   <Import Project="..\engine\types.props" />
   <Import Project="..\engine\runtime.props" />
+  <ItemGroup>
+    <None Include="..\contents\shaders\lit.vert" />
+    <None Include="..\contents\shaders\lit.frag" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

@@ -97,6 +97,12 @@
     <None Include="..\contents\shaders\sky.frag">
       <Filter>Resource Files</Filter>
     </None>
+    <None Include="..\contents\shaders\lit.vert">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="..\contents\shaders\lit.frag">
+      <Filter>Resource Files</Filter>
+    </None>
     <None Include="..\contents\shaders\ui.vert"><Filter>Resource Files</Filter></None>
     <None Include="..\contents\shaders\ui.frag"><Filter>Resource Files</Filter></None>
   </ItemGroup>
