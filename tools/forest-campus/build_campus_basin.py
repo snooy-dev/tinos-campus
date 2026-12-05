@@ -158,9 +158,18 @@ def place_perimeter():
         angle = math.atan2(z / hz, x / hx)
         grove = .19 * math.cos(5 * angle + .4) + .09 * math.sin(9 * angle)
         if planting.random() < .21 + .20 * belt + grove:
-            young = planting.random() < (.32 if belt == 0 else .12)
-            asset = 'flora/cedar_young.glb' if young else 'flora/cedar_mature.glb'
-            scale = planting.uniform(1.04, 1.22) if young else planting.uniform(1.24, 1.60)
+            young_share = .32 if belt == 0 else .12
+            growth = planting.random() / young_share
+            if growth < .18:
+                stage = 'seedling'
+            elif growth < .45:
+                stage = 'sapling'
+            elif growth < 1:
+                stage = 'young'
+            else:
+                stage = 'mature'
+            asset = f'flora/cedar_{stage}.glb'
+            scale = planting.uniform(1.04, 1.22) if growth < 1 else planting.uniform(1.24, 1.60)
         else:
             asset = 'campus/trees/hardwood_distant.glb' if belt else 'campus/trees/hardwood.glb'
             scale = planting.uniform(.87, 1.09)
