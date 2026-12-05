@@ -133,15 +133,16 @@ public:
     GameFrame Update(double delta_seconds, float aspect_ratio, const Input& input,
         const UiInput& ui_input) override
     {
-        if (title_)
+        if (title_ && title_->state != TitleState::Hidden)
         {
-            const bool ready = std::exchange(title_->ready, true);
+            const bool ready = std::exchange(title_->state, TitleState::Ready) == TitleState::Ready;
             if (ready && ui_input.focused && ui_input.key_pressed && !transition_.Active())
                 transition_.Begin();
             if (!transition_.Update(std::min(delta_seconds, 0.05)))
                 return { DrawTitle(delta_seconds, aspect_ratio, ui_input.window), true };
 
-            title_.reset();
+            title_->state = TitleState::Hidden;
+            menu_.BeginPlay();
             suppress_title_movement_ = input.movement_held;
             delta_seconds = 0;
         }
@@ -157,7 +158,6 @@ public:
         {
             const UiInput released_pointer{ ui_input.window, ui_input.cursor, false, ui_input.focused };
             (void)pocket_.Update(released_pointer, can_build);
-            menu_.Update(released_pointer);
             if (radial.action == RadialMenu::Action::Build)
                 buildings_.EnterBuildMode();
             else if (radial.action == RadialMenu::Action::Pocket)
@@ -171,8 +171,13 @@ public:
                 if (const auto blueprint = pocket_.Update(ui_input, can_build))
                     buildings_.SelectBlueprint(*blueprint);
             }
-            if (!was_pocket_open && !pocket_.Open())
-                menu_.Update(ui_input);
+            if (!was_pocket_open && !pocket_.Open() &&
+                menu_.Update(ui_input) == CampusMenu::Action::ReturnToTitle && title_)
+            {
+                title_->state = TitleState::Opening;
+                title_->seconds = 0;
+                return { DrawTitle(0, aspect_ratio, ui_input.window), true };
+            }
         }
         bool apply_from_toolbar = false;
         bool pointer_on_toolbar = false;
@@ -347,13 +352,15 @@ public:
     }
 
 private:
+    enum class TitleState { Opening, Ready, Hidden };
+
     struct TitleScene
     {
         Level level;
         UiTextureHandle logo, prompt;
         MeshComponent* greeting;
         double seconds = 0;
-        bool ready = false;
+        TitleState state = TitleState::Opening;
     };
 
     static void LightOutdoor(RenderData& frame, const CameraComponent& camera, const glm::mat4& view,
@@ -564,7 +571,8 @@ private:
         auto& camera = active_->room_camera;
         if (!camera || !ui_input.focused) return;
         if (input.scroll_y != 0.0) camera->Zoom(input.scroll_y);
-        double x = input.orbit_x, y = input.orbit_y;
+        double x = input.orbit_x;
+        double y = menu_.InvertRoomMouseY() ? -input.orbit_y : input.orbit_y;
         for (const auto& event : ui_input.events)
         {
             switch (event.type)

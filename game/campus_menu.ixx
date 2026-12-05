@@ -130,6 +130,8 @@ inline void DrawHints(UiFrame& frame, std::span<const Hint> hints, const HintLay
 export class CampusMenu
 {
 public:
+    enum class Action { None, ReturnToTitle };
+
     std::expected<void, const char*> Initialize(IUiAssets& assets, const std::filesystem::path& content)
     {
         auto logo = assets.LoadUiImage(content / L"ui" / L"campus.png");
@@ -138,11 +140,18 @@ public:
 
         constexpr std::array labels{
             std::pair{ L"일시정지", 32.0f },
+            std::pair{ L"설정", 32.0f },
             std::pair{ L"시작하기", 22.0f },
             std::pair{ L"계속하기", 22.0f },
+            std::pair{ L"설정", 22.0f },
+            std::pair{ L"타이틀 화면으로", 22.0f },
+            std::pair{ L"실내 카메라 상하 반전 꺼짐", 18.0f },
+            std::pair{ L"실내 카메라 상하 반전 켜짐", 18.0f },
+            std::pair{ L"뒤로", 22.0f },
             std::pair{ L"Esc", 14.0f },
             std::pair{ L"Enter", 14.0f },
         };
+        static_assert(labels.size() == LabelCount);
         for (std::size_t index = 0; index < labels.size(); ++index)
         {
             const auto& [text, size] = labels[index];
@@ -163,23 +172,60 @@ public:
     }
 
     [[nodiscard]] bool Paused() const { return screen_ != Screen::Play; }
+    [[nodiscard]] bool InvertRoomMouseY() const { return invert_room_mouse_y_; }
 
-    void Update(const UiInput& input)
+    [[nodiscard]] Action Update(const UiInput& input)
     {
-        const auto button = LayoutButton(input.window, campus_ui::Scale(input.window));
-        if (Paused() && input.focused && !interaction_.Focused(button.id))
-            interaction_.Reset(button.id);
-        const auto action = interaction_.Update(Paused() ? std::span{ &button, 1 } : std::span<const UiButton>{}, input);
-        if (action.button == Start || action.button == Resume ||
-            (action.escape && screen_ == Screen::Pause))
+        std::array<UiButton, 3> storage;
+        const auto buttons = LayoutButtons(input.window, campus_ui::Scale(input.window), storage);
+        if (!buttons.empty() && input.focused &&
+            std::ranges::none_of(buttons, [&](const auto& button) { return interaction_.Focused(button.id); }))
+            interaction_.Reset(buttons.front().id);
+        const auto action = interaction_.Update(buttons, input);
+        auto activated = action.button;
+        if (action.escape)
         {
+            switch (screen_)
+            {
+            case Screen::Start:
+                break;
+            case Screen::Play:
+                screen_ = Screen::Pause;
+                interaction_.Reset(Resume);
+                break;
+            case Screen::Pause:
+                activated = Resume;
+                break;
+            case Screen::Settings:
+                activated = Back;
+                break;
+            }
+        }
+        switch (activated)
+        {
+        case Start:
+        case Resume:
             BeginPlay();
-        }
-        else if (action.escape && screen_ == Screen::Play)
-        {
+            break;
+        case Settings:
+            screen_ = Screen::Settings;
+            interaction_.Reset(InvertRoomMouse);
+            break;
+        case Title:
+            screen_ = Screen::Start;
+            interaction_.Reset(Start);
+            return Action::ReturnToTitle;
+        case InvertRoomMouse:
+            invert_room_mouse_y_ = !invert_room_mouse_y_;
+            break;
+        case Back:
             screen_ = Screen::Pause;
-            interaction_.Reset(Resume);
+            interaction_.Reset(Settings);
+            break;
+        default:
+            break;
         }
+        return Action::None;
     }
 
     [[nodiscard]] UiFrame Draw(UiSize window) const
@@ -187,62 +233,84 @@ public:
         using namespace campus_ui;
         UiFrame frame{ window };
         if (!Paused()) return frame;
+
         const float scale = Scale(window);
-        const auto button = LayoutButton(window, scale);
-        if (Paused())
+        const bool starting = screen_ == Screen::Start;
+        const bool settings = screen_ == Screen::Settings;
+        const auto card = LayoutCard(window, scale);
+        if (starting)
         {
-            const bool starting = screen_ == Screen::Start;
-            if (!starting)
-                Fill(frame, { 0, 0, window.width, window.height }, shade);
-            const auto card = LayoutCard(window, scale);
-            if (starting)
-            {
-                frame.quads.push_back({ { card.x, card.y, card.width, card.width * (176.0f / 512.0f) },
-                    white, logo_ });
-            }
-            else
-            {
-                Fill(frame, { card.x, card.y + 5 * scale, card.width, card.height }, shadow, 16 * scale);
-                Fill(frame, card, panel, 16 * scale);
-                const float center = card.x + card.width / 2;
-                for (const float x : { -8.0f, 3.0f })
-                    Fill(frame, { center + x * scale, card.y + 33 * scale, 5 * scale, 17 * scale }, teal, scale);
-                Text(frame, labels_[PausedTitle], { center, card.y + 76 * scale }, scale);
-            }
+            frame.quads.push_back({ { card.x, card.y, card.width, card.width * (176.0f / 512.0f) },
+                white, logo_ });
+        }
+        else
+        {
+            Fill(frame, { 0, 0, window.width, window.height }, shade);
+            Fill(frame, { card.x, card.y + 5 * scale, card.width, card.height }, shadow, 16 * scale);
+            Fill(frame, card, panel, 16 * scale);
+            Text(frame, labels_[settings ? SettingsTitle : PausedTitle],
+                { card.x + card.width / 2, card.y + 34 * scale }, scale);
         }
 
-        DrawButton(frame, button, scale);
-        if (Paused())
+        std::array<UiButton, 3> storage;
+        const auto buttons = LayoutButtons(window, scale, storage);
+        const UiButton* focused = &buttons.front();
+        for (const auto& button : buttons)
         {
-            const std::array hints{ Hint{ labels_[EnterKey], button.label },
-                Hint{ labels_[EscKey], labels_[ResumeAction] } };
-            const auto visible = std::span{ hints }.first(screen_ == Screen::Start ? 1 : 2);
-            DrawHints(frame, visible, LayoutHints(window, visible));
+            DrawButton(frame, button, scale);
+            if (interaction_.Focused(button.id)) focused = &button;
         }
+        const std::array hints{ Hint{ labels_[EnterKey], focused->label },
+            Hint{ labels_[EscKey], labels_[settings ? BackAction : ResumeAction] } };
+        const auto visible = std::span{ hints }.first(starting ? 1 : 2);
+        DrawHints(frame, visible, LayoutHints(window, visible));
         return frame;
     }
 
 private:
-    enum class Screen { Start, Play, Pause };
-    enum Button : UiButtonId { Start = 1, Resume };
-    enum Label : std::size_t { PausedTitle, StartAction, ResumeAction, EscKey, EnterKey, LabelCount };
+    enum class Screen { Start, Play, Pause, Settings };
+    enum Button : UiButtonId { Start = 1, Resume, Settings, Title, InvertRoomMouse, Back };
+    enum Label : std::size_t
+    {
+        PausedTitle, SettingsTitle, StartAction, ResumeAction, SettingsAction, TitleAction,
+        InvertRoomMouseOff, InvertRoomMouseOn, BackAction, EscKey, EnterKey, LabelCount
+    };
 
     [[nodiscard]] UiRect LayoutCard(UiSize window, float scale) const
     {
         if (screen_ == Screen::Start)
             return { 28 * scale, window.height - 213 * scale, 378 * scale, 183 * scale };
-        return PlaceUi(window, { 312 * scale, 168 * scale }, UiAnchor::Center);
+        const float height = screen_ == Screen::Settings ? 190.0f : 250.0f;
+        return PlaceUi(window, { 312 * scale, height * scale }, UiAnchor::Center);
     }
 
-    [[nodiscard]] UiButton LayoutButton(UiSize window, float scale) const
+    [[nodiscard]] std::span<const UiButton> LayoutButtons(UiSize window, float scale,
+        std::span<UiButton, 3> buttons) const
     {
-        const bool starting = screen_ == Screen::Start;
+        if (!Paused()) return {};
         const auto card = LayoutCard(window, scale);
+        const bool starting = screen_ == Screen::Start;
         const float inset = (starting ? 54 : 24) * scale;
-        const float gap = (starting ? 52 : 68) * scale;
-        return { starting ? Start : Resume,
-            { card.x + inset, card.y + card.height - gap, card.width - 2 * inset, 46 * scale },
-            labels_[starting ? StartAction : ResumeAction] };
+        const float top = (starting ? 131 : 66) * scale;
+        const auto button = [&](Button id, Label label, int row) -> UiButton {
+            return { id, { card.x + inset, card.y + top + row * 60 * scale,
+                card.width - 2 * inset, 46 * scale }, labels_[label] };
+        };
+        if (starting)
+        {
+            buttons[0] = button(Start, StartAction, 0);
+            return buttons.first<1>();
+        }
+        if (screen_ == Screen::Settings)
+        {
+            buttons[0] = button(InvertRoomMouse, invert_room_mouse_y_ ? InvertRoomMouseOn : InvertRoomMouseOff, 0);
+            buttons[1] = button(Back, BackAction, 1);
+            return buttons.first<2>();
+        }
+        buttons[0] = button(Resume, ResumeAction, 0);
+        buttons[1] = button(Settings, SettingsAction, 1);
+        buttons[2] = button(Title, TitleAction, 2);
+        return buttons;
     }
 
     void DrawButton(UiFrame& frame, const UiButton& button, float scale) const
@@ -275,4 +343,5 @@ private:
     UiTextureHandle logo_;
     std::array<UiTextureHandle, LabelCount> labels_;
     UiInteraction interaction_;
+    bool invert_room_mouse_y_ = false;
 };
