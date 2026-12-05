@@ -4,6 +4,11 @@ import std;
 import CampusMenu;
 import GameUi;
 
+export enum class RestorationStage
+{
+    Meet, InspectLibrary, ReportLibrary, PlaceKiosk, ReportKiosk, PlantCedar, ReportCedar, Complete, Count
+};
+
 export class CampusDialogue
 {
 public:
@@ -19,40 +24,52 @@ public:
             *target = std::move(*texture);
         }
 
-        auto speaker = campus_ui::CreateText(assets, content, 27.0f, L"하루");
+        auto speaker = campus_ui::CreateText(assets, content, 27.0f, L"총장님");
         if (!speaker) return std::unexpected(speaker.error());
         speaker_ = std::move(*speaker);
 
         for (std::size_t page = 0; page < nodes_.size(); ++page)
         {
-            const auto& lines = nodes_[page].lines;
+            const auto& node = nodes_[page];
+            const auto& lines = node.lines;
             for (std::size_t line = 0; line < lines.size() && !lines[line].empty(); ++line)
             {
                 auto texture = campus_ui::CreateText(assets, content, 38.0f, lines[line]);
                 if (!texture) return std::unexpected(texture.error());
                 lines_[page][line] = std::move(*texture);
             }
+            if (!node.objective.empty())
+            {
+                auto texture = campus_ui::CreateText(assets, content, 22.0f, node.objective);
+                if (!texture) return std::unexpected(texture.error());
+                objectives_[page] = std::move(*texture);
+            }
         }
         for (std::size_t i = 0; i < choices_.size(); ++i)
         {
-            auto texture = campus_ui::CreateText(assets, content, 30.0f, choices_[i].label);
+            auto texture = campus_ui::CreateText(assets, content, 30.0f, choices_[i]);
             if (!texture) return std::unexpected(texture.error());
             labels_[i] = std::move(*texture);
         }
         return {};
     }
 
-    [[nodiscard]] bool Open() const { return page_ != Page::End; }
-    void Begin() { SetPage(Page::Welcome); }
-    void Close() { SetPage(Page::End); }
+    [[nodiscard]] bool Open() const { return page_.has_value(); }
+    void Begin(RestorationStage stage) { SetPage(stage); }
+    void Close() { SetPage(std::nullopt); }
 
-    void Update(const UiInput& input)
+    [[nodiscard]] std::optional<RestorationStage> Update(const UiInput& input)
     {
         if (!input.focused)
         {
             interaction_.Reset(1);
             cursor_.reset();
-            return;
+            return {};
+        }
+        if (std::ranges::contains(input.events, UiEventType::Escape, &UiEvent::type))
+        {
+            Close();
+            return {};
         }
         auto controls = input;
         for (auto& event : controls.events)
@@ -67,13 +84,14 @@ public:
         }
 
         const auto layout = Layout(input.window);
-        const auto& node = nodes_[Index()];
-        const auto buttons = std::span{ layout.buttons }.first(node.ask ? choices_.size() : 1);
+        const auto& node = nodes_[Index(*page_)];
+        const bool offer = *page_ == RestorationStage::Meet;
+        const auto buttons = std::span{ layout.buttons }.first(offer ? choices_.size() : 1);
         if (input.pointer_available)
         {
             const bool moved = cursor_ && (cursor_->x != input.cursor.x || cursor_->y != input.cursor.y);
             cursor_ = input.cursor;
-            if (node.ask && moved)
+            if (offer && moved)
             {
                 const auto hovered = std::ranges::find_if(buttons,
                     [&](const auto& button) { return button.rect.Contains(input.cursor); });
@@ -83,10 +101,28 @@ public:
         }
         else cursor_.reset();
         const auto action = interaction_.Update(buttons, controls);
-        if (action.escape) Close();
-        else if (action.button) SetPage(node.ask ? choices_[action.button - 1].next : node.next);
+        if (action.button)
+        {
+            Close();
+            if (action.button == 1) return node.next;
+        }
         else if (std::ranges::contains(controls.events, UiEventType::Cancel, &UiEvent::type))
             interaction_.Reset(1);
+        return {};
+    }
+
+    void DrawObjective(UiFrame& frame, RestorationStage stage) const
+    {
+        using namespace campus_ui;
+        const auto& label = objectives_[Index(stage)];
+        const float scale = Scale(frame.window);
+        if (!label || scale <= 0) return;
+        const auto width = (label->Size().width + 32) * scale;
+        const auto height = (label->Size().height + 16) * scale;
+        const UiRect box{ 24 * scale, 24 * scale, width, height };
+        Fill(frame, { box.x, box.y + 3 * scale, width, height }, shadow, 12 * scale);
+        Fill(frame, box, paper, 12 * scale);
+        Text(frame, label, { box.x + width / 2, box.y + height / 2 }, scale);
     }
 
     [[nodiscard]] UiFrame Draw(UiSize window) const
@@ -104,7 +140,7 @@ public:
         Text(frame, speaker_, { x + 92 * scale, y + 4 * scale }, scale, paper);
         const float text_x = x + 61 * scale;
         float text_y = y + 60 * scale;
-        for (const auto& line : lines_[Index()])
+        for (const auto& line : lines_[Index(*page_)])
         {
             if (!line) break;
             const float fit = std::min(scale, (width - 122 * scale) / line->Size().width);
@@ -112,7 +148,7 @@ public:
             text_y += 55 * scale;
         }
 
-        if (nodes_[Index()].ask)
+        if (*page_ == RestorationStage::Meet)
         {
             frame.quads.push_back({ layout.choice_panel, white, choice_panel_ });
             for (const auto& button : layout.buttons)
@@ -136,42 +172,43 @@ public:
     }
 
 private:
-    enum class Page { Welcome, Questions, Library, Workshop, Goodbye, End };
-
     struct Node
     {
         std::array<std::wstring_view, 3> lines;
-        Page next = Page::End;
-        bool ask = false;
-    };
-
-    struct Choice
-    {
-        std::wstring_view label;
-        Page next;
+        std::wstring_view objective;
+        std::optional<RestorationStage> next = std::nullopt;
     };
 
     static constexpr std::array nodes_{
-        Node{ { L"티노 캠퍼스에 온 걸 환영해!",
-                L"나는 정문에서 길을 안내하는 하루야." }, Page::Questions },
-        Node{ { L"어디부터 둘러볼까?",
-                L"궁금한 게 있으면 물어봐." }, Page::End, true },
-        Node{ { L"바로 뒤에 있는 정문이 도서관 입구야.",
-                L"문 앞에서 E를 누르면 들어갈 수 있어.",
-                L"안쪽에 앉아서 쉴 자리도 있어." }, Page::Questions },
-        Node{ { L"바깥에서는 B를 눌러 건물을 배치할 수 있어.",
-                L"I로 가방을 열고 원하는 설계도를 골라 봐." }, Page::Questions },
-        Node{ { L"좋아, 천천히 둘러봐.",
-                L"궁금한 게 생기면 또 찾아와!" } }
+        Node{ { L"티노, 어서 와. 나는 이 학교 총장이야.",
+                L"캠퍼스를 다시 일으키는 데 네 도움이 필요해.",
+                L"먼저 도서관에 들어가 자리에 앉아 봐 줄래?" },
+            L"정문 앞 총장님과 대화하기", RestorationStage::InspectLibrary },
+        Node{ { L"정문 너머가 도서관이야. 문 앞에서 E를 눌러 봐.",
+                L"안에 들어가면 자리에 앉아 보고 알려 줘." },
+            L"도서관에 들어가 자리에 앉기" },
+        Node{ { L"도서관에서 쉴 자리를 확인했구나!",
+                L"다음은 학생들이 간식을 사 먹을 매점이야.",
+                L"I로 가방을 열고 매점 설계도를 골라 설치해 줘." },
+            L"총장님께 도서관 확인 결과 보고하기", RestorationStage::PlaceKiosk },
+        Node{ { L"캠퍼스 빈터에 매점을 설치해 줘.",
+                L"I로 가방을 열면 매점 설계도가 있어." },
+            L"가방(I)에서 매점 설계도를 골라 설치하기" },
+        Node{ { L"매점이 생겼구나! 이제 쉴 그늘도 있으면 좋겠어.",
+                L"가방에서 어린 삼나무 설계도를 골라 심어 줘." },
+            L"총장님께 매점 설치 보고하기", RestorationStage::PlantCedar },
+        Node{ { L"캠퍼스 빈터에 어린 삼나무 한 그루를 심어 줘.",
+                L"I로 가방을 열면 어린 삼나무 설계도가 있어." },
+            L"가방(I)에서 어린 삼나무 설계도를 골라 심기" },
+        Node{ { L"티노, 고마워! 덕분에 캠퍼스에 다시 활기가 돌아왔어.",
+                L"앞으로도 캠퍼스를 네 마음대로 꾸며 봐." },
+            L"총장님께 어린 삼나무를 심었다고 보고하기", RestorationStage::Complete },
+        Node{ { L"오늘은 어디를 꾸며 볼까? 편하게 둘러봐, 티노." }, {} }
     };
 
-    static constexpr std::array choices_{
-        Choice{ L"도서관은 어디야?", Page::Library },
-        Choice{ L"건물은 어떻게 놔?", Page::Workshop },
-        Choice{ L"이따 봐!", Page::Goodbye }
-    };
+    static constexpr std::array choices_{ L"도와드릴게요!", L"나중에 할게요." };
 
-    static_assert(nodes_.size() == static_cast<std::size_t>(Page::End));
+    static_assert(nodes_.size() == static_cast<std::size_t>(RestorationStage::Count));
 
     struct LayoutData
     {
@@ -188,11 +225,11 @@ private:
             { (window.width - 836 * scale) / 2, -48 * scale });
         const UiRect panel{ bubble.x + 661 * scale, bubble.y - 184 * scale, 357 * scale, 228 * scale };
         LayoutData layout{ scale, bubble, panel, {} };
-        if (nodes_[Index()].ask)
+        if (*page_ == RestorationStage::Meet)
         {
             for (std::size_t i = 0; i < choices_.size(); ++i)
                 layout.buttons[i] = { static_cast<UiButtonId>(i + 1),
-                    { panel.x + 26 * scale, panel.y + (34 + 54 * static_cast<float>(i)) * scale,
+                    { panel.x + 26 * scale, panel.y + (60 + 54 * static_cast<float>(i)) * scale,
                         panel.width - 48 * scale, 54 * scale }, labels_[i] };
         }
         else
@@ -203,19 +240,20 @@ private:
         return layout;
     }
 
-    [[nodiscard]] std::size_t Index() const { return static_cast<std::size_t>(page_); }
+    [[nodiscard]] static std::size_t Index(RestorationStage stage) { return static_cast<std::size_t>(stage); }
 
-    void SetPage(Page page)
+    void SetPage(std::optional<RestorationStage> page)
     {
         page_ = page;
         interaction_.Reset(1);
         cursor_.reset();
     }
 
-    Page page_ = Page::End;
+    std::optional<RestorationStage> page_;
     UiInteraction interaction_;
     std::optional<UiPoint> cursor_;
     UiTextureHandle bubble_, name_tab_, choice_panel_, arrow_, speaker_;
     std::array<std::array<UiTextureHandle, 3>, nodes_.size()> lines_;
+    std::array<UiTextureHandle, nodes_.size()> objectives_;
     std::array<UiTextureHandle, choices_.size()> labels_;
 };

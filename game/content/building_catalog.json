@@ -8,6 +8,7 @@
   ],
   "buildings": [
     { "glb": "buildings/kiosk.glb", "scale": 1.0, "name": "매점 설계도" },
-    { "glb": "buildings/storehouse.glb", "scale": 1.0, "name": "창고 설계도" }
+    { "glb": "buildings/storehouse.glb", "scale": 1.0, "name": "창고 설계도" },
+    { "glb": "flora/cedar_young.glb", "scale": 1.0, "name": "어린 삼나무 설계도" }
   ]
 }
