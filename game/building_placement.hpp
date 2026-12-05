@@ -88,6 +88,13 @@ public:
         return !assets_.empty() && scene == catalog_.scene;
     }
 
+    [[nodiscard]] bool HasInstalled(std::string_view glb) const
+    {
+        return std::ranges::any_of(placed_, [&](const auto& installed) {
+            return assets_[installed.asset].entry.glb == glb;
+        });
+    }
+
     [[nodiscard]] std::vector<PocketBlueprint> Blueprints() const
     {
         std::vector<PocketBlueprint> blueprints;

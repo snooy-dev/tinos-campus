@@ -117,7 +117,7 @@ public:
             std::pair{ L"철거", 16.0f }, std::pair{ L"배치 모드", 16.0f }, std::pair{ L"종료", 16.0f }, std::pair{ L"Esc", 14.0f },
             std::pair{ L"일시정지", 16.0f }, std::pair{ L"I", 14.0f },
             std::pair{ L"가방", 16.0f }, std::pair{ L"Tab", 14.0f }, std::pair{ L"메뉴", 16.0f }, std::pair{ L"오른쪽 회전", 16.0f },
-            std::pair{ L"대화하기", 19.0f }
+            std::pair{ L"총장님과 대화하기", 19.0f }
         };
         static_assert(labels.size() == static_cast<std::size_t>(HudLabel::Count));
         for (std::size_t index = 0; index < labels.size(); ++index)
@@ -160,7 +160,10 @@ public:
             ? radial_.Update(ui_input, can_build)
             : RadialMenu::UpdateResult{};
         if (was_talking)
-            dialogue_.Update(ui_input);
+        {
+            if (const auto next = dialogue_.Update(ui_input))
+                restoration_stage_ = *next;
+        }
         else if (radial.captured)
         {
             const UiInput released_pointer{ ui_input.window, ui_input.cursor, false, ui_input.focused };
@@ -348,7 +351,12 @@ public:
             if (workshop)
                 DrawWorkshop(frame.ui, *workshop);
             if (!menu_.Paused() && !dialogue_captured)
+            {
                 DrawInteractionPrompt(frame.ui);
+                if (active_->president ||
+                    (active_name_ == "library.json" && restoration_stage_ != RestorationStage::Meet))
+                    dialogue_.DrawObjective(frame.ui, CurrentRestorationStage());
+            }
         }
         const bool capture_cursor = !dialogue_.Open() && !paused && !radial_.Open() && !workshop;
         return { std::move(frame), dialogue_captured || paused || radial.captured || transition_.Active(),
@@ -359,6 +367,7 @@ public:
         title_.reset();
         dialogue_.Close();
         buildings_ = {};
+        restoration_stage_ = RestorationStage::Meet;
         active_ = nullptr;
         scenes_.clear();
         tino_mesh_ = {};
@@ -435,7 +444,7 @@ private:
     {
         Level level;
         Tino* tino;
-        Actor* guide;
+        Actor* president;
         const scene_links::Room* room;
         const scene_features::Features* features;
         std::optional<RoomCamera> room_camera;
@@ -479,11 +488,11 @@ private:
             if (const auto ready = seated_mesh.Wait(); !ready)
                 LOG(Error, "Seating mesh for '{}': {}", name, ready.error());
         }
-        Actor* guide = nullptr;
+        Actor* president = nullptr;
         for (auto* object : scene.GetLiveObjects())
             if (object->GetLevelId() == "campus-guide")
-                guide = dynamic_cast<Actor*>(object);
-        active_ = &scenes_.try_emplace(name, LoadedScene{ std::move(level), tino, guide, room, features,
+                president = dynamic_cast<Actor*>(object);
+        active_ = &scenes_.try_emplace(name, LoadedScene{ std::move(level), tino, president, room, features,
             std::move(room_camera), std::move(seated_mesh) }).first->second;
         active_name_ = name;
         SetPlayerPosition(position);
@@ -568,10 +577,19 @@ private:
         if (active_->tino->UsingSeat()) return Stand{};
         if (const auto* door = NearbyDoor()) return door;
         if (const auto* seat = NearbySeat()) return seat;
-        if (auto* guide = active_->guide; guide && glm::distance(guide->GetLocalTransform().position,
+        if (auto* president = active_->president; president && glm::distance(president->GetLocalTransform().position,
             active_->tino->GetLocalTransform().position) < 1.75f)
-            return guide;
+            return president;
         return {};
+    }
+
+    [[nodiscard]] RestorationStage CurrentRestorationStage() const
+    {
+        if (restoration_stage_ == RestorationStage::PlaceKiosk && buildings_.HasInstalled("buildings/kiosk.glb"))
+            return RestorationStage::ReportKiosk;
+        if (restoration_stage_ == RestorationStage::PlantCedar && buildings_.HasInstalled("flora/cedar_young.glb"))
+            return RestorationStage::ReportCedar;
+        return restoration_stage_;
     }
 
     void Interact()
@@ -586,19 +604,23 @@ private:
             transition_.Begin();
         }
         else if (const auto* seat = std::get_if<const scene_features::Seat*>(&interaction))
-            active_->tino->Sit(active_->seated_mesh, ToVector((*seat)->position), glm::radians((*seat)->yaw_degrees));
-        else if (const auto* guide = std::get_if<Actor*>(&interaction))
         {
-            auto pose = (*guide)->GetLocalTransform();
+            active_->tino->Sit(active_->seated_mesh, ToVector((*seat)->position), glm::radians((*seat)->yaw_degrees));
+            if (active_name_ == "library.json" && restoration_stage_ == RestorationStage::InspectLibrary)
+                restoration_stage_ = RestorationStage::ReportLibrary;
+        }
+        else if (const auto* president = std::get_if<Actor*>(&interaction))
+        {
+            auto pose = (*president)->GetLocalTransform();
             const auto direction = active_->tino->GetLocalTransform().position - pose.position;
             if (direction.x != 0 || direction.z != 0)
             {
                 pose.rotation = glm::angleAxis(std::atan2(direction.x, direction.z), glm::vec3{ 0, 1, 0 });
-                (*guide)->SetLocalTransform(pose);
+                (*president)->SetLocalTransform(pose);
             }
             active_->tino->SetInput({});
             active_->level.GetScene().Update(0);
-            dialogue_.Begin();
+            dialogue_.Begin(CurrentRestorationStage());
         }
     }
 
@@ -862,6 +884,7 @@ private:
     std::optional<UiPoint> placement_cursor_;
     CampusMenu menu_;
     CampusDialogue dialogue_;
+    RestorationStage restoration_stage_ = RestorationStage::Meet;
     PocketInventory pocket_;
     RadialMenu radial_;
     std::string error_;
