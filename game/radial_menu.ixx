@@ -20,15 +20,22 @@ public:
     std::expected<void, const char*> Initialize(IUiAssets& assets, const std::filesystem::path& content)
     {
         const auto ui = content / L"ui";
-        const auto font_file = ui / L"fonts" / L"Jua-Regular.ttf";
         for (std::size_t index = 0; index < kArtworkSources.size(); ++index)
         {
             const auto& [text, file] = kArtworkSources[index];
-            auto label = assets.CreateUiText(L"Jua", 27.0f, text, font_file);
+            auto label = campus_ui::CreateText(assets, content, 27.0f, text);
             if (!label) return std::unexpected(label.error());
             auto icon = assets.LoadUiImage(ui / file);
             if (!icon) return std::unexpected(icon.error());
             artwork_[index] = { std::move(*label), std::move(*icon) };
+        }
+        constexpr std::array captions{ L"Tab", L"놓아 선택", L"Esc", L"닫기" };
+        for (std::size_t index = 0; index < captions.size(); ++index)
+        {
+            auto label = campus_ui::CreateText(assets, content, index % 2 == 0 ? 14.0f : 16.0f,
+                captions[index]);
+            if (!label) return std::unexpected(label.error());
+            hint_labels_[index] = std::move(*label);
         }
         tooltip_pointer_ = MakeTooltipPointer();
         return {};
@@ -88,7 +95,7 @@ public:
             const float radius = hovered ? hovered_radius : 54.0f * scale;
             const UiRect disk{ center.x - radius, center.y - radius, 2 * radius, 2 * radius };
             Fill(frame, { disk.x, disk.y + 4 * scale, disk.width, disk.height }, shadow, radius);
-            Fill(frame, disk, hovered ? kHighlight : kCream, radius);
+            Fill(frame, disk, hovered ? honey : paper, radius);
 
             if (slot.action)
             {
@@ -114,11 +121,14 @@ public:
                     width, 42 * scale };
                 const UiRect pointer{ center.x - 12 * scale, pill.y + pill.height - scale,
                     24 * scale, 12 * scale };
-                frame.quads.push_back({ pointer, kTeal, tooltip_pointer_ });
-                Fill(frame, pill, kTeal, pill.height / 2);
+                frame.quads.push_back({ pointer, teal, tooltip_pointer_ });
+                Fill(frame, pill, teal, pill.height / 2);
                 Text(frame, label, { center.x, pill.y + pill.height / 2 }, scale, white);
             }
         }
+        const std::array hints{ Hint{ hint_labels_[0], hint_labels_[1] },
+            Hint{ hint_labels_[2], hint_labels_[3] } };
+        DrawHints(frame, hints, LayoutHints(window, hints));
         return frame;
     }
 
@@ -212,12 +222,9 @@ private:
         return std::make_shared<UiTexture>(UiSize{ width, height }, width, height, std::move(pixels));
     }
 
-    static constexpr UiColor kCream{ 1, .98f, .89f, 1 };
-    static constexpr UiColor kHighlight{ 1, .94f, .64f, 1 };
-    static constexpr UiColor kTeal{ .17f, .63f, .58f, 1 };
-
     struct OpenState { std::optional<std::size_t> hovered; };
     std::optional<OpenState> open_;
     std::array<Artwork, kArtworkSources.size()> artwork_;
     UiTextureHandle tooltip_pointer_;
+    std::array<UiTextureHandle, 4> hint_labels_;
 };

@@ -122,25 +122,27 @@ public:
     void HandleKeys(std::string_view scene, const UiInput& input)
     {
         if (!Available(scene) || !input.focused) return;
-        for (const auto& event : input.events)
+        for (const auto& event : input.events) HandleAction(event.type);
+    }
+
+    void HandleAction(UiEventType action)
+    {
+        if (action == UiEventType::BuildMode)
         {
-            if (event.type == UiEventType::BuildMode)
-            {
-                active_ = !active_;
-                demolishing_ = false;
-                CancelClick();
-            }
-            else if (active_ && event.type == UiEventType::DemolishMode)
-            {
-                demolishing_ = !demolishing_;
-                CancelClick();
-            }
-            else if (active_ && !demolishing_)
-            {
-                if (event.type == UiEventType::RotateLeft) turns_ = (turns_ + 3) % 4;
-                if (event.type == UiEventType::Interact) turns_ = (turns_ + 1) % 4;
-                if (event.type == UiEventType::NextBuilding) selected_ = (selected_ + 1) % assets_.size();
-            }
+            active_ = !active_;
+            demolishing_ = false;
+            CancelClick();
+        }
+        else if (active_ && action == UiEventType::DemolishMode)
+        {
+            demolishing_ = !demolishing_;
+            CancelClick();
+        }
+        else if (active_ && !demolishing_)
+        {
+            if (action == UiEventType::RotateLeft) turns_ = (turns_ + 3) % 4;
+            if (action == UiEventType::Interact) turns_ = (turns_ + 1) % 4;
+            if (action == UiEventType::NextBuilding) selected_ = (selected_ + 1) % assets_.size();
         }
     }
 
@@ -155,8 +157,10 @@ public:
         for (const auto& event : input.events)
         {
             if (event.type == UiEventType::Press) pressed_ = true;
-            if (event.type != UiEventType::Release || !std::exchange(pressed_, false)) continue;
-            if (const auto ray = ScreenRay(view_projection, input.window, event.cursor))
+            const bool apply = event.type == UiEventType::Activate;
+            if (!apply && (event.type != UiEventType::Release || !std::exchange(pressed_, false))) continue;
+            CancelClick();
+            if (const auto ray = ScreenRay(view_projection, input.window, apply ? input.cursor : event.cursor))
             {
                 if (demolishing_)
                 {

@@ -19,22 +19,20 @@ public:
         std::span<const PocketBlueprint> blueprints)
     {
         constexpr std::array labels{
-            std::pair{ L"닫기", 34.0f },
-            std::pair{ L"선택", 34.0f },
-            std::pair{ L"I   포켓 열기", 16.0f },
+            std::pair{ L"닫기", 16.0f },
+            std::pair{ L"선택", 16.0f },
             std::pair{ L"0", 54.0f },
-            std::pair{ L"Esc", 28.0f },
-            std::pair{ L"뒤로", 34.0f },
+            std::pair{ L"Esc", 14.0f },
+            std::pair{ L"뒤로", 16.0f },
             std::pair{ L"사용", 44.0f },
             std::pair{ L"버리기", 44.0f },
+            std::pair{ L"좌클릭", 14.0f },
         };
         static_assert(labels.size() == LabelCount);
-        const std::wstring font = L"Jua";
-        const auto font_file = content / L"ui" / L"fonts" / L"Jua-Regular.ttf";
         for (std::size_t index = 0; index < labels.size(); ++index)
         {
             const auto& [text, size] = labels[index];
-            auto label = assets.CreateUiText(font, size, text, font_file);
+            auto label = campus_ui::CreateText(assets, content, size, text);
             if (!label) return std::unexpected(label.error());
             labels_[index] = std::move(*label);
         }
@@ -42,16 +40,6 @@ public:
         if (!money) return std::unexpected(money.error());
         money_icon_ = std::move(*money);
         panel_shape_ = MakePanelShape();
-        key_shape_ = MakeShape({ 112, 64 }, { 22, 3 }, {
-            {{ 44, 0 }, { 79, 0 }, { 95, 4 }},
-            {{ 106, 6 }, { 110, 10 }, { 110, 23 }},
-            {{ 113, 33 }, { 112, 46 }, { 106, 54 }},
-            {{ 104, 60 }, { 90, 62 }, { 74, 62 }},
-            {{ 52, 65 }, { 24, 63 }, { 13, 59 }},
-            {{ 4, 57 }, { 1, 50 }, { 1, 39 }},
-            {{ -1, 28 }, { 1, 12 }, { 7, 8 }},
-            {{ 10, 5 }, { 16, 4 }, { 22, 3 }},
-        });
         wallet_shape_ = MakeShape({ 240, 124 }, { 80, 8 }, {
             {{ 110, 0 }, { 180, -4 }, { 211, 11 }},
             {{ 252, 33 }, { 244, 89 }, { 204, 105 }},
@@ -81,24 +69,12 @@ public:
             {{ 101, 22 }, { 54, 19 }, { 17, 22 }},
             {{ 1, 24 }, { -3, 14 }, { 8, 9 }},
         });
-        mouse_shape_ = MakeShape({ 34, 46 }, { 17, 0 }, {
-            {{ 29, 0 }, { 34, 7 }, { 34, 17 }},
-            {{ 34, 33 }, { 33, 45 }, { 17, 46 }},
-            {{ 4, 46 }, { 0, 36 }, { 0, 22 }},
-            {{ 0, 8 }, { 6, 0 }, { 17, 0 }},
-        });
-        mouse_left_shape_ = MakeShape({ 14, 17 }, { 14, 0 }, {
-            {{ 5, 0 }, { 0, 6 }, { 0, 15 }},
-            {{ 0, 16 }, { 1, 17 }, { 2, 17 }},
-            {{ 8, 17 }, { 14, 17 }, { 14, 17 }},
-            {{ 14, 12 }, { 14, 5 }, { 14, 0 }},
-        });
         blueprints_.clear();
         for (std::size_t index = 0; index < std::min(blueprints.size(), kCapacity); ++index)
         {
             const auto& blueprint = blueprints[index];
-            auto label = assets.CreateUiText(font, 44.0f,
-                blueprint.name.empty() ? L"설계도" : blueprint.name, font_file);
+            auto label = campus_ui::CreateText(assets, content, 44.0f,
+                blueprint.name.empty() ? L"설계도" : blueprint.name);
             if (!label) return std::unexpected(label.error());
             auto icon = assets.LoadUiImage(content / L"ui" / L"blueprints" / blueprint.icon);
             blueprints_.push_back({ std::move(*label), icon ? std::move(*icon) : UiTextureHandle{}, index });
@@ -127,13 +103,11 @@ public:
         if (!input.pointer_available) pressed_.reset();
 
         const Layout layout{ input.window, SlotCount() };
+        const auto hints = Hints();
+        const auto footer = campus_ui::LayoutHints(input.window, hints);
         const auto hit = [&](UiPoint point) -> std::optional<std::size_t> {
             if (!input.pointer_available || layout.scale <= 0) return std::nullopt;
-            if (!Open())
-            {
-                if (InsidePill(Launcher(input.window), point)) return LauncherButton;
-                return std::nullopt;
-            }
+            if (!Open()) return std::nullopt;
             if (view_ == View::Actions)
             {
                 const auto menu = layout.Actions(input.window, selected_);
@@ -144,11 +118,11 @@ public:
                     return std::nullopt;
                 }
                 if (InsideShape(menu.bounds, point, *action_menu_shape_)) return std::nullopt;
-                if (InsidePill(layout.close, point)) return CloseButton;
+                if (InsidePill(footer.items[0], point)) return CloseButton;
                 return OutsideMenu;
             }
-            if (InsidePill(layout.close, point)) return CloseButton;
-            if (selected_ < blueprints_.size() && InsidePill(layout.SelectionHint(), point))
+            if (InsidePill(footer.items[0], point)) return CloseButton;
+            if (selected_ < blueprints_.size() && InsidePill(footer.items[1], point))
                 return SelectButton;
             return layout.SlotAt(point);
         };
@@ -192,9 +166,6 @@ public:
                 if (!pressed || pressed != hit(event.cursor)) continue;
                 switch (*pressed)
                 {
-                case LauncherButton:
-                    Show();
-                    return std::nullopt;
                 case CloseButton:
                     Back();
                     return std::nullopt;
@@ -251,6 +222,8 @@ public:
     {
         UiFrame frame{ input.window };
         const Layout layout{ input.window, SlotCount() };
+        const auto hints = Hints();
+        const auto footer = campus_ui::LayoutHints(input.window, hints);
         if (!Open() || layout.scale <= 0) return frame;
 
         using namespace campus_ui;
@@ -258,40 +231,29 @@ public:
         const bool pointer = input.focused && input.pointer_available;
         const auto hovered = view_ == View::Grid && pointer ? layout.SlotAt(input.cursor) : std::nullopt;
         const auto focus = hovered.value_or(selected_);
-        frame.quads.push_back({ layout.panel, kPaper, panel_shape_ });
+        frame.quads.push_back({ layout.panel, campus_ui::paper, panel_shape_ });
 
         for (std::size_t index = 0; index < layout.slot_count; ++index)
         {
             const auto slot = layout.Slot(index);
             const bool occupied = index < blueprints_.size();
             if (index == focus)
-                Fill(frame, slot, kTeal, slot.width / 2);
+                Fill(frame, slot, campus_ui::teal, slot.width / 2);
             else if (!occupied)
                 Fill(frame, { slot.x + 23 * scale, slot.y + 23 * scale, 42 * scale, 42 * scale },
-                    kEmptyMarker, 21 * scale);
+                    campus_ui::empty, 21 * scale);
             if (occupied && blueprints_[index].icon)
                 DrawText(frame, blueprints_[index].icon, slot, scale * .88f, white);
         }
 
         const auto wallet = layout.Rect(102, layout.footer_top, 240, 124);
-        frame.quads.push_back({ wallet, kPaper, wallet_shape_ });
+        frame.quads.push_back({ wallet, campus_ui::paper, wallet_shape_ });
         frame.quads.push_back({ { wallet.x + 8 * scale, wallet.y + 8 * scale,
             wallet.width - 16 * scale, wallet.height - 16 * scale }, kGold, wallet_shape_ });
-        DrawText(frame, labels_[Balance], layout.Rect(182, layout.footer_top + 30, 80, 64), scale, kPaper);
+        DrawText(frame, labels_[Balance], layout.Rect(182, layout.footer_top + 30, 80, 64), scale, campus_ui::paper);
         frame.quads.push_back({ layout.Rect(166, layout.footer_top - 65, 112, 112), white, money_icon_ });
 
-        Fill(frame, layout.close, kPaper, layout.close.height / 2);
-        DrawKey(frame, labels_[KeyClose], { layout.close.x + 10 * scale, layout.close.y + 7 * scale,
-            80 * scale, 50 * scale }, scale);
-        DrawText(frame, labels_[view_ == View::Actions ? BackLabel : Close], { layout.close.x + 98 * scale,
-            layout.close.y, layout.close.width - 110 * scale, layout.close.height }, scale, kHintInk);
-        const auto action = layout.SelectionHint();
-        const bool available = view_ == View::Grid && selected_ < blueprints_.size();
-        Fill(frame, action, kPaper, action.height / 2);
-        DrawMouse(frame, { action.x + 92 * scale, action.y + 9 * scale,
-            34 * scale, 46 * scale }, scale, available);
-        DrawText(frame, labels_[Select], { action.x + 134 * scale, action.y,
-            85 * scale, action.height }, scale, available ? kHintInk : kEmptyMarker);
+        DrawHints(frame, hints, footer);
 
         if (view_ == View::Actions)
         {
@@ -309,50 +271,36 @@ public:
             const float center = slot.x + slot.width / 2;
             const float x = std::clamp(center - width / 2, 8 * scale, input.window.width - width - 8 * scale);
             const UiRect tooltip{ x, slot.y - 114 * scale, width, 116 * scale };
-            frame.quads.push_back({ tooltip, kTooltip, tooltip_shape_ });
+            frame.quads.push_back({ tooltip, campus_ui::teal, tooltip_shape_ });
             DrawText(frame, label, { x + 28 * scale, tooltip.y + 8 * scale,
-                width - 56 * scale, 84 * scale }, scale, kPaper);
+                width - 56 * scale, 84 * scale }, scale, campus_ui::paper);
         }
         return frame;
-    }
-
-    void DrawLauncher(UiFrame& frame) const
-    {
-        const float scale = LauncherScale(frame.window);
-        if (Open() || scale <= 0) return;
-        const auto bounds = Launcher(frame.window);
-        campus_ui::Fill(frame, bounds, kTeal, bounds.height / 2);
-        DrawText(frame, labels_[OpenPocket], bounds, scale, campus_ui::white);
-    }
-
-    [[nodiscard]] bool PointerOverLauncher(UiSize window, UiPoint cursor) const
-    {
-        return !Open() && InsidePill(Launcher(window), cursor);
     }
 
 private:
     static constexpr std::size_t kColumns = 10, kMinimumRows = 2, kMaximumRows = 4;
     static constexpr std::size_t kCapacity = kColumns * kMaximumRows;
     enum class View { Closed, Grid, Actions };
-    enum Target : std::size_t { LauncherButton = kCapacity, SelectButton, CloseButton, UseAction,
+    enum Target : std::size_t { SelectButton = kCapacity, CloseButton, UseAction,
         DiscardAction, OutsideMenu };
     static constexpr float kPanelWidth = 1194, kPanelBaseHeight = 382, kRowStep = 118;
     static constexpr float kMenuWidth = 480, kMenuHeight = 230;
-    static constexpr UiColor kPaper{ 1, .984f, .906f, 1 };
-    static constexpr UiColor kTeal{ 0, .69f, .66f, 1 };
-    static constexpr UiColor kTooltip{ .22f, .69f, .65f, 1 };
-    static constexpr UiColor kEmptyMarker{ .933f, .894f, .796f, 1 };
     static constexpr UiColor kGold{ .72f, .64f, .23f, 1 };
-    static constexpr UiColor kHintInk{ .53f, .51f, .41f, 1 };
 
-    static constexpr UiColor kKeyOutline{ .42f, .30f, .21f, 1 };
-    static constexpr UiColor kKeySide{ .83f, .68f, .43f, 1 };
 
-    static constexpr UiColor kMenuPaper{ 1, 238.0f / 255, 160.0f / 255, 1 };
-    static constexpr UiColor kMenuHighlight{ 1, .8f, 0, 1 };
+    static constexpr UiColor kMenuPaper = campus_ui::paper;
+    static constexpr UiColor kMenuHighlight = campus_ui::honey;
     static constexpr UiColor kMenuDisabled{ .57f, .48f, .29f, 1 };
 
-    enum Label { Close, Select, OpenPocket, Balance, KeyClose, BackLabel, UseLabel, DiscardLabel, LabelCount };
+    enum Label { Close, Select, Balance, KeyClose, BackLabel, UseLabel, DiscardLabel, KeySelect, LabelCount };
+
+    [[nodiscard]] std::array<campus_ui::Hint, 2> Hints() const
+    {
+        return { campus_ui::Hint{ labels_[KeyClose], labels_[view_ == View::Actions ? BackLabel : Close] },
+            campus_ui::Hint{ labels_[KeySelect], labels_[Select],
+                view_ == View::Grid && selected_ < blueprints_.size() } };
+    }
 
     void Back()
     {
@@ -382,8 +330,7 @@ private:
               scale(std::max(0.0f, std::min({ window.width / 1920, window.height / 1080,
                   window.height * .76f / (footer_top + 124) }))),
               panel{ (window.width - kPanelWidth * scale) / 2, window.height * (137.0f / 1080),
-                  kPanelWidth * scale, (footer_top - 12) * scale },
-              close{ window.width - 608 * scale, window.height - 74 * scale, 240 * scale, 64 * scale }
+                  kPanelWidth * scale, (footer_top - 12) * scale }
         {
         }
 
@@ -408,11 +355,6 @@ private:
             return std::nullopt;
         }
 
-        [[nodiscard]] UiRect SelectionHint() const
-        {
-            return { close.x + 252 * scale, close.y, 300 * scale, close.height };
-        }
-
         [[nodiscard]] ActionMenuLayout Actions(UiSize window, std::size_t selected) const
         {
             const auto slot = Slot(selected);
@@ -429,7 +371,6 @@ private:
         float footer_top;
         float scale;
         UiRect panel;
-        UiRect close;
     };
 
     struct Curve { UiPoint first, second, end; };
@@ -521,41 +462,6 @@ private:
         return shape.Pixels()[(std::size_t{ y } * width + x) * 4 + 3] != std::byte{};
     }
 
-    static float LauncherScale(UiSize window)
-    {
-        return std::clamp(std::min(window.width / 340, window.height / 150), 0.0f, 1.0f);
-    }
-
-    static UiRect Launcher(UiSize window)
-    {
-        const auto scale = LauncherScale(window);
-        return PlaceUi(window, { 136 * scale, 36 * scale }, UiAnchor::TopLeft, { 24 * scale, 24 * scale });
-    }
-
-    void DrawKey(UiFrame& frame, const UiTextureHandle& label, UiRect bounds, float scale) const
-    {
-        frame.quads.push_back({ bounds, kKeyOutline, key_shape_ });
-        frame.quads.push_back({ { bounds.x + 2 * scale, bounds.y + 2 * scale,
-            bounds.width - 4 * scale, bounds.height - 4 * scale }, kKeySide, key_shape_ });
-        frame.quads.push_back({ { bounds.x + 3 * scale, bounds.y + 2 * scale,
-            bounds.width - 6 * scale, bounds.height - 10 * scale }, kPaper, key_shape_ });
-        DrawText(frame, label, { bounds.x + 8 * scale, bounds.y + 2 * scale,
-            bounds.width - 16 * scale, bounds.height - 10 * scale }, scale, kKeyOutline);
-    }
-
-    void DrawMouse(UiFrame& frame, UiRect bounds, float scale, bool available) const
-    {
-        using campus_ui::Fill;
-        const auto outline = available ? kKeyOutline : kEmptyMarker;
-        frame.quads.push_back({ bounds, outline, mouse_shape_ });
-        frame.quads.push_back({ { bounds.x + 2 * scale, bounds.y + 2 * scale,
-            bounds.width - 4 * scale, bounds.height - 4 * scale }, kPaper, mouse_shape_ });
-        frame.quads.push_back({ { bounds.x + 3 * scale, bounds.y + 3 * scale,
-            14 * scale, 17 * scale }, available ? kMenuHighlight : kEmptyMarker, mouse_left_shape_ });
-        Fill(frame, { bounds.x + 16 * scale, bounds.y + 2 * scale, 2 * scale, 18 * scale }, outline, 0);
-        Fill(frame, { bounds.x + 2 * scale, bounds.y + 19 * scale, 30 * scale, 2 * scale }, outline, 0);
-    }
-
     void DrawAction(UiFrame& frame, UiRect row, Label label, float scale, bool enabled, bool highlighted) const
     {
         if (highlighted)
@@ -564,7 +470,7 @@ private:
             frame.quads.push_back({ { row.x + (row.width - width) / 2, row.y + 43 * scale,
                 width, 24 * scale }, kMenuHighlight, action_underline_shape_ });
         }
-        DrawText(frame, labels_[label], row, scale, enabled ? kKeyOutline : kMenuDisabled);
+        DrawText(frame, labels_[label], row, scale, enabled ? campus_ui::ink : kMenuDisabled);
     }
 
     static void DrawText(UiFrame& frame, const UiTextureHandle& texture, UiRect bounds, float scale,
@@ -579,8 +485,8 @@ private:
         frame.quads.push_back({ { x, bounds.y + (bounds.height - height) / 2, width, height }, color, texture });
     }
 
-    UiTextureHandle panel_shape_, tooltip_shape_, wallet_shape_, money_icon_, key_shape_;
-    UiTextureHandle action_menu_shape_, action_underline_shape_, mouse_shape_, mouse_left_shape_;
+    UiTextureHandle panel_shape_, tooltip_shape_, wallet_shape_, money_icon_;
+    UiTextureHandle action_menu_shape_, action_underline_shape_;
     std::array<UiTextureHandle, LabelCount> labels_;
     struct Entry
     {
