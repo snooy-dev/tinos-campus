@@ -7,6 +7,10 @@ namespace scene_links
 using Position = std::array<float, 3>;
 using Footprint = std::array<float, 4>;
 
+inline constexpr float kPlayerClearance = .28f;
+
+enum class Axis : std::size_t { X, Z };
+
 struct Room
 {
     std::string scene;
@@ -51,6 +55,31 @@ inline bool Contains(const Footprint& box, float x, float z)
     return x >= box[0] && z >= box[1] && x <= box[2] && z <= box[3];
 }
 
+inline bool IsRectangle(const Footprint& box)
+{
+    return std::ranges::all_of(box, [](float edge) { return std::isfinite(edge); }) &&
+        box[0] < box[2] && box[1] < box[3];
+}
+
+inline constexpr bool Overlaps(const Footprint& a, const Footprint& b)
+{
+    return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+}
+
+inline float ClipAxis(const Footprint& box, Axis axis, float from, float to, float across)
+{
+    const auto along = static_cast<std::size_t>(axis);
+    const auto other = 1 - along;
+    if (across <= box[other] - kPlayerClearance || across >= box[other + 2] + kPlayerClearance)
+        return to;
+
+    const float low = box[along] - kPlayerClearance;
+    const float high = box[along + 2] + kPlayerClearance;
+    if (from <= low) return std::min(to, low);
+    if (from >= high) return std::max(to, high);
+    return to;
+}
+
 inline bool Walkable(const Room& room, float x, float z)
 {
     return Contains(room.bounds, x, z) && std::ranges::none_of(room.obstacles,
@@ -71,11 +100,10 @@ inline std::expected<Links, std::string> Read(const std::filesystem::path& root)
     if (!*links) return Links{};
     auto& config = **links;
 
-    const auto rectangle = [](const Footprint& box) { return box[0] < box[2] && box[1] < box[3]; };
     std::unordered_set<std::string> rooms;
     for (const auto& room : config.rooms)
-        if (!IsSceneName(room.scene) || !rooms.insert(room.scene).second || !rectangle(room.bounds) ||
-            !std::ranges::all_of(room.obstacles, rectangle) || !Walkable(room, room.spawn[0], room.spawn[2]))
+        if (!IsSceneName(room.scene) || !rooms.insert(room.scene).second || !IsRectangle(room.bounds) ||
+            !std::ranges::all_of(room.obstacles, IsRectangle) || !Walkable(room, room.spawn[0], room.spawn[2]))
             return std::unexpected("Invalid room in scene_links.json: " + room.scene);
     for (const auto& door : config.doors)
     {

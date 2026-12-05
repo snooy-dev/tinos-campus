@@ -146,8 +146,16 @@ public:
         }
     }
 
+    [[nodiscard]] float ClipAxis(scene_links::Axis axis, float from, float to, float across) const
+    {
+        for (const auto& building : placed_)
+            to = scene_links::ClipAxis(building.placement.rect, axis, from, to, across);
+        return to;
+    }
+
     [[nodiscard]] std::optional<PlacementPreview> Update(Scene& scene, const glm::mat4& view_projection,
-        const UiInput& input, const glm::vec3& player, const WorldCurve& curve)
+        const UiInput& input, const glm::vec3& player, const WorldCurve& curve,
+        std::span<const scene_links::Footprint> obstacles)
     {
         if (!active_ || !input.focused || !input.pointer_available)
         {
@@ -171,7 +179,8 @@ public:
                         placed_.erase(target);
                     }
                 }
-                else if (const auto candidate = Project(*ray, curve); candidate && CanPlace(candidate->rect, player))
+                else if (const auto candidate = Project(*ray, curve);
+                    candidate && CanPlace(candidate->rect, player, obstacles))
                 {
                     auto* actor = scene.SpawnActor<Actor>();
                     actor->SetLocalTransform(candidate->transform);
@@ -192,7 +201,7 @@ public:
         const auto candidate = Project(*ray, curve);
         if (!candidate) return {};
         const auto& asset = assets_[selected_];
-        if (CanPlace(candidate->rect, player))
+        if (CanPlace(candidate->rect, player, obstacles))
             return Preview(*candidate, asset, { .36f, .67f, .35f }, { .97f, .95f, .79f });
         return Preview(*candidate, asset, { .70f, .29f, .21f }, { .99f, .60f, .48f });
     }
@@ -336,21 +345,18 @@ private:
             { center.x - x, center.z - z, center.x + x, center.z + z } };
     }
 
-    [[nodiscard]] static constexpr bool Overlaps(const Rect& a, const Rect& b)
+    [[nodiscard]] bool CanPlace(const Rect& rect, const glm::vec3& player, std::span<const Rect> obstacles) const
     {
-        return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
-    }
-
-    [[nodiscard]] bool CanPlace(const Rect& rect, const glm::vec3& player) const
-    {
+        using scene_links::Overlaps;
         static_assert(Overlaps({ 0, 0, 2, 2 }, { 1, 1, 3, 3 }));
         static_assert(!Overlaps({ 0, 0, 2, 2 }, { 2, 0, 3, 2 }));
         const auto& limits = catalog_.limits;
-        constexpr float clearance = .28f;
+        constexpr float clearance = scene_links::kPlayerClearance;
         const Rect player_space{ player.x - clearance, player.z - clearance,
             player.x + clearance, player.z + clearance };
         return rect[0] >= limits[0] && rect[1] >= limits[1] && rect[2] <= limits[2] && rect[3] <= limits[3] &&
             !Overlaps(rect, player_space) &&
+            std::ranges::none_of(obstacles, [&](const auto& obstacle) { return Overlaps(rect, obstacle); }) &&
             std::ranges::none_of(catalog_.blocked, [&](const auto& blocked) { return Overlaps(rect, blocked); }) &&
             std::ranges::none_of(placed_, [&](const auto& placed) { return Overlaps(rect, placed.placement.rect); });
     }
