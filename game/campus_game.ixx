@@ -123,6 +123,8 @@ public:
             menu_.Update(released_pointer);
             if (radial.action == RadialMenu::Action::Build)
                 buildings_.EnterBuildMode();
+            else if (radial.action == RadialMenu::Action::Pocket)
+                pocket_.Show();
         }
         else if (!transition_.Active())
         {

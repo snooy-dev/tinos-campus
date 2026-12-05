@@ -9,7 +9,7 @@ import CampusMenu;
 export class RadialMenu
 {
 public:
-    enum class Action { Build };
+    enum class Action { Build, Pocket };
 
     struct UpdateResult
     {
@@ -19,12 +19,17 @@ public:
 
     std::expected<void, const char*> Initialize(IUiAssets& assets, const std::filesystem::path& content)
     {
-        auto label = assets.CreateUiText(L"Jua", 27.0f, L"건축", content / L"ui" / L"fonts" / L"Jua-Regular.ttf");
-        if (!label) return std::unexpected(label.error());
-        auto icon = assets.LoadUiImage(content / L"ui" / L"construction.png");
-        if (!icon) return std::unexpected(icon.error());
-        label_ = std::move(*label);
-        icon_ = std::move(*icon);
+        const auto ui = content / L"ui";
+        const auto font_file = ui / L"fonts" / L"Jua-Regular.ttf";
+        for (std::size_t index = 0; index < kArtworkSources.size(); ++index)
+        {
+            const auto& [text, file] = kArtworkSources[index];
+            auto label = assets.CreateUiText(L"Jua", 27.0f, text, font_file);
+            if (!label) return std::unexpected(label.error());
+            auto icon = assets.LoadUiImage(ui / file);
+            if (!icon) return std::unexpected(icon.error());
+            artwork_[index] = { std::move(*label), std::move(*icon) };
+        }
         tooltip_pointer_ = MakeTooltipPointer();
         return {};
     }
@@ -51,9 +56,9 @@ public:
                 if (open_)
                 {
                     const auto hovered = input.pointer_available ? layout.HoverAt(event.cursor) : std::nullopt;
-                    const auto action = can_build && hovered ? kSlots[*hovered].action : std::nullopt;
+                    const auto action = hovered ? kSlots[*hovered].action : std::nullopt;
                     open_.reset();
-                    return { true, action };
+                    return { true, action && Enabled(*action, can_build) ? action : std::nullopt };
                 }
                 break;
             default:
@@ -74,32 +79,44 @@ public:
         const auto scale = layout.scale;
         if (!open_ || scale <= 0) return frame;
 
+        const float hovered_radius = 63.0f * scale;
         for (std::size_t index = 0; index < kSlots.size(); ++index)
         {
-            const auto center = layout.SlotCenter(kSlots[index].direction);
+            const auto& slot = kSlots[index];
+            const auto center = layout.SlotCenter(slot.direction);
             const bool hovered = open_->hovered == index;
-            const float radius = (hovered ? 63.0f : 54.0f) * scale;
+            const float radius = hovered ? hovered_radius : 54.0f * scale;
             const UiRect disk{ center.x - radius, center.y - radius, 2 * radius, 2 * radius };
             Fill(frame, { disk.x, disk.y + 4 * scale, disk.width, disk.height }, shadow, radius);
             Fill(frame, disk, hovered ? kHighlight : kCream, radius);
 
-            if (kSlots[index].action == Action::Build)
+            if (slot.action)
             {
                 auto tint = white;
-                if (!can_build) tint[3] = .4f;
-                const auto icon_size = icon_->Size();
+                if (!Enabled(*slot.action, can_build)) tint[3] = .4f;
+                const auto& icon = artwork_[static_cast<std::size_t>(*slot.action)].icon;
+                const auto icon_size = icon->Size();
                 const float icon_scale = (hovered ? 90.0f : 78.0f) * scale /
                     std::max(icon_size.width, icon_size.height);
-                Text(frame, icon_, center, icon_scale, tint);
-                if (hovered)
-                {
-                    const UiRect pill{ center.x - 56 * scale, disk.y - 59 * scale, 112 * scale, 42 * scale };
-                    const UiRect pointer{ center.x - 12 * scale, pill.y + pill.height - scale,
-                        24 * scale, 12 * scale };
-                    frame.quads.push_back({ pointer, kTeal, tooltip_pointer_ });
-                    Fill(frame, pill, kTeal, pill.height / 2);
-                    Text(frame, label_, { center.x, pill.y + pill.height / 2 }, scale, white);
-                }
+                Text(frame, icon, center, icon_scale, tint);
+            }
+        }
+
+        if (open_->hovered)
+        {
+            const auto& slot = kSlots[*open_->hovered];
+            if (slot.action)
+            {
+                const auto center = layout.SlotCenter(slot.direction);
+                const auto& label = artwork_[static_cast<std::size_t>(*slot.action)].label;
+                const float width = std::max(112.0f, label->Size().width + 32.0f) * scale;
+                const UiRect pill{ center.x - width / 2, center.y - hovered_radius - 59 * scale,
+                    width, 42 * scale };
+                const UiRect pointer{ center.x - 12 * scale, pill.y + pill.height - scale,
+                    24 * scale, 12 * scale };
+                frame.quads.push_back({ pointer, kTeal, tooltip_pointer_ });
+                Fill(frame, pill, kTeal, pill.height / 2);
+                Text(frame, label, { center.x, pill.y + pill.height / 2 }, scale, white);
             }
         }
         return frame;
@@ -115,8 +132,8 @@ private:
     static constexpr float kDiagonal = .70710678f;
     static constexpr std::array<Slot, 8> kSlots{{
         { { 0, -1 }, Action::Build },
+        { { kDiagonal, -kDiagonal }, Action::Pocket },
         // The remaining slots are reserved for future actions.
-        { { kDiagonal, -kDiagonal }, {} },
         { { 1, 0 }, {} },
         { { kDiagonal, kDiagonal }, {} },
         { { 0, 1 }, {} },
@@ -124,6 +141,22 @@ private:
         { { -1, 0 }, {} },
         { { -kDiagonal, -kDiagonal }, {} },
     }};
+
+    struct Artwork
+    {
+        UiTextureHandle label;
+        UiTextureHandle icon;
+    };
+
+    static constexpr std::array kArtworkSources{
+        std::pair{ L"건축", L"construction.png" },
+        std::pair{ L"포켓 인벤토리", L"pocket.png" },
+    };
+
+    [[nodiscard]] static bool Enabled(Action action, bool can_build)
+    {
+        return action != Action::Build || can_build;
+    }
 
     struct Layout
     {
@@ -185,5 +218,6 @@ private:
 
     struct OpenState { std::optional<std::size_t> hovered; };
     std::optional<OpenState> open_;
-    UiTextureHandle label_, icon_, tooltip_pointer_;
+    std::array<Artwork, kArtworkSources.size()> artwork_;
+    UiTextureHandle tooltip_pointer_;
 };

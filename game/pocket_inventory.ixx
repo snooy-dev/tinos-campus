@@ -79,6 +79,12 @@ public:
 
     [[nodiscard]] bool Open() const { return open_; }
 
+    void Show()
+    {
+        open_ = true;
+        pressed_.reset();
+    }
+
     std::optional<std::size_t> Update(const UiInput& input, bool can_place)
     {
         if (!input.focused || !input.pointer_available) pressed_.reset();
@@ -102,8 +108,13 @@ public:
         {
             if (event.type == UiEventType::Pocket)
             {
-                open_ = !open_;
-                pressed_.reset();
+                if (open_)
+                {
+                    open_ = false;
+                    pressed_.reset();
+                }
+                else
+                    Show();
                 return std::nullopt;
             }
             if (event.type == UiEventType::Escape)
@@ -130,7 +141,7 @@ public:
                 if (!pressed || pressed != hit(event.cursor)) continue;
                 if (*pressed == kLauncher)
                 {
-                    open_ = true;
+                    Show();
                     return std::nullopt;
                 }
                 if (*pressed == kClose)
