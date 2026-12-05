@@ -60,6 +60,8 @@ export struct UiQuad
     UiColor color{ 1, 1, 1, 1 };
     UiTextureHandle texture;
     float radius = 0;
+    // A positive radius cuts a circular opening at the quad center, in UI pixels.
+    float cutout_radius = 0;
 };
 
 export struct UiFrame
