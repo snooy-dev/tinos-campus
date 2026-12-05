@@ -571,8 +571,7 @@ private:
         auto& camera = active_->room_camera;
         if (!camera || !ui_input.focused) return;
         if (input.scroll_y != 0.0) camera->Zoom(input.scroll_y);
-        double x = input.orbit_x;
-        double y = menu_.InvertRoomMouseY() ? -input.orbit_y : input.orbit_y;
+        double x = input.orbit_x, y = input.orbit_y;
         for (const auto& event : ui_input.events)
         {
             switch (event.type)

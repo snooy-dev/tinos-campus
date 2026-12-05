@@ -140,14 +140,10 @@ public:
 
         constexpr std::array labels{
             std::pair{ L"일시정지", 32.0f },
-            std::pair{ L"설정", 32.0f },
             std::pair{ L"시작하기", 22.0f },
             std::pair{ L"계속하기", 22.0f },
             std::pair{ L"설정", 22.0f },
             std::pair{ L"타이틀 화면으로", 22.0f },
-            std::pair{ L"실내 카메라 상하 반전 꺼짐", 18.0f },
-            std::pair{ L"실내 카메라 상하 반전 켜짐", 18.0f },
-            std::pair{ L"뒤로", 22.0f },
             std::pair{ L"Esc", 14.0f },
             std::pair{ L"Enter", 14.0f },
         };
@@ -172,12 +168,12 @@ public:
     }
 
     [[nodiscard]] bool Paused() const { return screen_ != Screen::Play; }
-    [[nodiscard]] bool InvertRoomMouseY() const { return invert_room_mouse_y_; }
 
     [[nodiscard]] Action Update(const UiInput& input)
     {
         std::array<UiButton, 3> storage;
-        const auto buttons = LayoutButtons(input.window, campus_ui::Scale(input.window), storage);
+        auto buttons = LayoutButtons(input.window, campus_ui::Scale(input.window), storage);
+        if (screen_ == Screen::Pause) buttons = buttons.first<pause_action_count>();
         if (!buttons.empty() && input.focused &&
             std::ranges::none_of(buttons, [&](const auto& button) { return interaction_.Focused(button.id); }))
             interaction_.Reset(buttons.front().id);
@@ -196,9 +192,6 @@ public:
             case Screen::Pause:
                 activated = Resume;
                 break;
-            case Screen::Settings:
-                activated = Back;
-                break;
             }
         }
         switch (activated)
@@ -207,21 +200,10 @@ public:
         case Resume:
             BeginPlay();
             break;
-        case Settings:
-            screen_ = Screen::Settings;
-            interaction_.Reset(InvertRoomMouse);
-            break;
         case Title:
             screen_ = Screen::Start;
             interaction_.Reset(Start);
             return Action::ReturnToTitle;
-        case InvertRoomMouse:
-            invert_room_mouse_y_ = !invert_room_mouse_y_;
-            break;
-        case Back:
-            screen_ = Screen::Pause;
-            interaction_.Reset(Settings);
-            break;
         default:
             break;
         }
@@ -236,7 +218,6 @@ public:
 
         const float scale = Scale(window);
         const bool starting = screen_ == Screen::Start;
-        const bool settings = screen_ == Screen::Settings;
         const auto card = LayoutCard(window, scale);
         if (starting)
         {
@@ -248,7 +229,7 @@ public:
             Fill(frame, { 0, 0, window.width, window.height }, shade);
             Fill(frame, { card.x, card.y + 5 * scale, card.width, card.height }, shadow, 16 * scale);
             Fill(frame, card, panel, 16 * scale);
-            Text(frame, labels_[settings ? SettingsTitle : PausedTitle],
+            Text(frame, labels_[PausedTitle],
                 { card.x + card.width / 2, card.y + 34 * scale }, scale);
         }
 
@@ -261,27 +242,26 @@ public:
             if (interaction_.Focused(button.id)) focused = &button;
         }
         const std::array hints{ Hint{ labels_[EnterKey], focused->label },
-            Hint{ labels_[EscKey], labels_[settings ? BackAction : ResumeAction] } };
+            Hint{ labels_[EscKey], labels_[ResumeAction] } };
         const auto visible = std::span{ hints }.first(starting ? 1 : 2);
         DrawHints(frame, visible, LayoutHints(window, visible));
         return frame;
     }
 
 private:
-    enum class Screen { Start, Play, Pause, Settings };
-    enum Button : UiButtonId { Start = 1, Resume, Settings, Title, InvertRoomMouse, Back };
+    enum class Screen { Start, Play, Pause };
+    enum Button : UiButtonId { Start = 1, Resume, Settings, Title };
     enum Label : std::size_t
     {
-        PausedTitle, SettingsTitle, StartAction, ResumeAction, SettingsAction, TitleAction,
-        InvertRoomMouseOff, InvertRoomMouseOn, BackAction, EscKey, EnterKey, LabelCount
+        PausedTitle, StartAction, ResumeAction, SettingsAction, TitleAction, EscKey, EnterKey, LabelCount
     };
+    static constexpr std::size_t pause_action_count = 2;
 
     [[nodiscard]] UiRect LayoutCard(UiSize window, float scale) const
     {
         if (screen_ == Screen::Start)
             return { 28 * scale, window.height - 213 * scale, 378 * scale, 183 * scale };
-        const float height = screen_ == Screen::Settings ? 190.0f : 250.0f;
-        return PlaceUi(window, { 312 * scale, height * scale }, UiAnchor::Center);
+        return PlaceUi(window, { 312 * scale, 250 * scale }, UiAnchor::Center);
     }
 
     [[nodiscard]] std::span<const UiButton> LayoutButtons(UiSize window, float scale,
@@ -301,15 +281,9 @@ private:
             buttons[0] = button(Start, StartAction, 0);
             return buttons.first<1>();
         }
-        if (screen_ == Screen::Settings)
-        {
-            buttons[0] = button(InvertRoomMouse, invert_room_mouse_y_ ? InvertRoomMouseOn : InvertRoomMouseOff, 0);
-            buttons[1] = button(Back, BackAction, 1);
-            return buttons.first<2>();
-        }
         buttons[0] = button(Resume, ResumeAction, 0);
-        buttons[1] = button(Settings, SettingsAction, 1);
-        buttons[2] = button(Title, TitleAction, 2);
+        buttons[1] = button(Title, TitleAction, 2);
+        buttons[pause_action_count] = button(Settings, SettingsAction, 1);
         return buttons;
     }
 
@@ -335,13 +309,13 @@ private:
         constexpr UiColor hover_sage{ .17f, .63f, .58f, 1 };
         const auto surface = pressed ? ink : hovered ? hover_sage : teal;
         const float center_y = rect.y + rect.height / 2;
-        Fill(frame, rect, surface, rect.height / 2);
-        Text(frame, button.label, { rect.x + rect.width / 2, center_y }, scale, paper);
+        const bool disabled = button.id == Settings;
+        Fill(frame, rect, disabled ? empty : surface, radius);
+        Text(frame, button.label, { rect.x + rect.width / 2, center_y }, scale, disabled ? hint_ink : paper);
     }
 
     Screen screen_ = Screen::Start;
     UiTextureHandle logo_;
     std::array<UiTextureHandle, LabelCount> labels_;
     UiInteraction interaction_;
-    bool invert_room_mouse_y_ = false;
 };
